@@ -47,6 +47,17 @@
 /// `Rcpp::NumericVector`.
 template<typename Doubles>
 class CompactSwarm {
+  // CONSTANTS -----------------------------------------------------------------------------------
+  /// Max width of a "narrow" unplaced region.
+  /// Regions are considered "narrow" if their normalized width is <= `narrow_binwidth`. Used to
+  /// decide when to split an unplaced region or not (see `queue_region()`).
+  static constexpr double narrow_binwidth = 0.5;
+  /// Max number of elements in a narrow unplaced region that we will split.
+  /// Narrow regions <= this size may be split; narrow regions > this size are not split. Used to
+  /// decide when to split an unplaced region or not (see `queue_region()`). Empirically 8 seems to
+  /// be a decent tradeoff between splitting and not splitting.
+  static constexpr std::ptrdiff_t narrow_split_size = 8_z;
+
   // TYPES ---------------------------------------------------------------------------------------
   /// A group of normalized x values to place
   using Xs = std::deque<double>;
@@ -90,8 +101,10 @@ class CompactSwarm {
         xs{xs} {};
 
     /// Order unplaced regions by their `y` value (accounting for group penalties).
-    friend auto operator>(const Unplaced& u1, const Unplaced& u2) -> bool {
-      return u1.y + u1.penalty > u2.y + u2.penalty;
+    friend auto operator>(const Unplaced& u1, const Unplaced& u2) noexcept -> bool {
+      return
+        std::tuple{u1.y + u1.penalty, u1.penalty, *u1.xi_1} >
+        std::tuple{u2.y + u2.penalty, u2.penalty, *u2.xi_1};
     }
   };
 
@@ -131,14 +144,8 @@ class CompactSwarm {
       ysize{ysize},
       both{signed_side == 0},
       side{Side::from_signed(signed_side)},
-      check_interrupt{check_interrupt},
-      n{sum_sizes(xs_list)},
-      out_x(n),
-      out_y(n),
-      out_x_arr{out_x.begin()},
-      out_y_arr{out_y.begin()},
       group_penalty{group_penalty},
-      max_penalty{penalty_for(xs_list.size() - 1_uz)}
+      check_interrupt{check_interrupt}
   {
     groups.reserve(xs_list.size());
     for (const auto& xs : xs_list) {
@@ -154,7 +161,7 @@ class CompactSwarm {
 
   // FIELDS ---------------------------------------------------------------------------------
  private:
-  // inputs and derived values
+  // Inputs
   /// List of unnormalized x values for in each group.
   const std::vector<Doubles>& xs_list;
   /// Size of dots in the x dimension.
@@ -165,20 +172,31 @@ class CompactSwarm {
   const bool both;
   /// Side we are placing on (always `TOP` if `both` is `false`).
   const Side side;
+  /// Group placement penalty.
+  /// Placement penalty (as a proportion of dot height, `ysize`) for a dot from group `i` being
+  /// placed before a dot from group `i - 1`. The y height of dots in group `i` will have a penalty
+  /// of `group_penalty` rows more than group `i - 1` when added to the queue.
+  /// - Maximum value is `1`, which means a dot in group `i` cannot be placed at height `y` until
+  ///   all dots in group `i - 1` up to height `y + 1` have been placed. This ensures groups are
+  ///   stacked in order but often produces white gaps.
+  /// - A value of 0 means no penalty.
+  /// - A reasonable value is usually around `0.5`, which allows dots in group `i` to be placed even
+  ///   if some dots from group `i - 1` will overlap the area directly above it.
+  const double group_penalty;
   /// Callback used to check for interrupts during processing
   const std::function<void()>& check_interrupt;
-  /// Total number of dots (sum of sizes of groups in xs_list).
-  const std::ptrdiff_t n;
 
-  // outputs
+  // Outputs
+  /// Total number of dots.
+  const std::ptrdiff_t n = sum_sizes(xs_list);
   /// Unnormalized x values.
-  Doubles out_x;
+  Doubles out_x = Doubles(n);
   /// Unnormalized y values.
-  Doubles out_y;
+  Doubles out_y = Doubles(n);
   /// C array backing `out_x`
-  double* const out_x_arr;
+  double* const out_x_arr = out_x.begin();
   /// C array backing `out_y`
-  double* const out_y_arr;
+  double* const out_y_arr = out_y.begin();
 
   /// Index of the next-to-be-placed value in out_x and out_y
   std::ptrdiff_t i = 0_z;
@@ -186,23 +204,7 @@ class CompactSwarm {
   /// Groups of normalized x values we are currently placing.
   /// Groups are ordered from first placed to last. The x values in each group are normalized so
   /// that a distance of 1 is one dot diameter (`xsize`) and sorted in increasing order.
-  Groups groups = {};
-
-  /// Group placement penalty.
-  /// Placement penalty (as a proportion of dot height, `ysize`) for a dot from group `i` being
-  /// placed before a dot from group `i - 1`. A value of `1` means the y height of dots in group `i`
-  /// will have a penalty of `group_penalty` rows more than group `i - 1` when added to the queue.
-  /// Maximum value is `1` (which means a dot in group `i` cannot be placed at height `y` until all
-  /// dots in group `i - 1` up to height `y + 1` have been placed).
-  ///
-  /// A value of 0 means no penalty, and a value of 1 ensures groups are stacked in order but often
-  /// produces white gaps. A reasonable value is usually around `0.5`, which allows dots in group
-  /// `i` to be placed even if some dots from group `i - 1` will overlap the area directly above it.
-  const double group_penalty = 1.0;
-
-  /// Maximum placement penalty.
-  /// The highest penalty that could be applied to one group.
-  const double max_penalty;
+  Groups groups;
 
   /// "Frontier" of placed dots
   /// Contains placed dots in increasing x order. Used to find the lowest placed point for dots.
@@ -219,8 +221,8 @@ class CompactSwarm {
   /// placed y value minus 1, because if any remaining dots could have intersected with a dot at
   /// that position, it would have been placed at a lower y value than the most recently-placed dot.
   ///
-  /// When there is more than 1 group, the logic is similar but must also account for the difference
-  /// in group penalty terms between the most recently-placed dot and any possible remaining dots
+  /// When there is more than 1 group, the logic is similar but must also account for the fact that
+  /// group penalties may delay the placement of dots that will be placed lower on the chart
   /// (see `place_dot()`, which is responsible for updating this value).
   double frontier_min_y = -1.0;
 
@@ -234,14 +236,10 @@ class CompactSwarm {
   /// bottom sides of dotplots when `both` is `true`.
   TiebreakMin tiebreak_min;
 
-  /// Calculate the placement penalty for a group at the given location.
-  /// @param i Numerical group index (0-based).
-  constexpr auto penalty_for(const std::ptrdiff_t i) noexcept -> double {
-    return i * group_penalty;
-  }
+  /// The placement penalty for a given group.
   /// @param groupi Iterator to a group.
-  auto penalty_for(const GroupIt groupi) noexcept -> double {
-    return penalty_for(groupi - groups.cbegin());
+  auto penalty_for(const GroupIt groupi) const noexcept -> double {
+    return (groupi - groups.cbegin()) * group_penalty;
   }
 
   /// Find the minimum y placement of a dot on one side of the chart.
@@ -272,6 +270,11 @@ class CompactSwarm {
       }
     }
 
+    // We round y values to the relative epsilon of the nearest whole row height to improve layout
+    // of very regular data (e.g. uniform quantiles). This creates ties in y heights that can be
+    // broken systematically rather than as a side effect of float precision. This isn't a perfect
+    // solution --- better to use other methods (e.g. stratified swarm) on regular data anyway.
+    y -= std::remainder(y, relative_eps(std::max(1.0, std::round(y))));
     return y;
   }
 
@@ -305,15 +308,6 @@ class CompactSwarm {
       return min_region_y(xi_1, xi_2, side);
     }
   }
-
-  /// Max size of a narrow unplaced region that we will split.
-  /// Narrow regions <= this size may be split; narrow regions > this size are not split. Used to
-  /// decide when to split an unplaced region or not (see `queue_region()`). Empirically 8 seems to
-  /// be a decent tradeoff between splitting and not splitting.
-  static constexpr std::ptrdiff_t narrow_split_size = 8_z;
-  /// Max binwidth of a "narrow" unplaced region.
-  /// Used to decide when to split an unplaced region or not (see `queue_region()`).
-  static constexpr double narrow_binwidth = 0.5;
 
   /// Create and enqueue the unplaced region [xi_1, xi_2) for future search.
   /// @tparam guess If `true` (the default), produces a guess for lower limit of `y` before
@@ -357,8 +351,7 @@ class CompactSwarm {
   /// @param x normalized x position to place dot at
   /// @param y normalized y position to place dot at
   /// @param s Side to place dot on
-  /// @param penalty Placement penalty applied to this dot
-  void place_dot(const double x, const double y, const Side s, const double penalty) {
+  void place_dot(const double x, const double y, const Side s) {
     // update the frontier
     frontier[s].emplace(x, y);
     // when placing on both sides, the opposite frontier shares all points within 1 unit
@@ -370,7 +363,7 @@ class CompactSwarm {
     // most recently-placed dot will never intersect with remaining dots). In the case of more than
     // one group we must adjust frontier_min_y to account for penalties applied to groups placed
     // after this group, otherwise we might prune dots from earlier groups too soon.
-    frontier_min_y = std::max(frontier_min_y, y - 1.0 - (max_penalty - penalty));
+    frontier_min_y = std::max(frontier_min_y, y - groups.size());
 
     // output the non-normalized x and y positions
     out_x_arr[i] = x * xsize;
@@ -385,12 +378,12 @@ class CompactSwarm {
   /// Run the compact swarm algorithm.
   /// @returns [x, y] The x and y positions of placed dots.
   auto place_dots() -> std::pair<Doubles, Doubles> {
+    // Build initial queue of regions >= binwidth wide to search from each group.
     // When placing the first row on both sides, we can skip by a value between 1 (next dot can be
     // right next to previous) and sqrt(3) (the spacing of a hexagonal circle packing). Somewhere
     // in between is usually best to reduce visual artifacts, e.g. PHI or sqrt(2).
     constexpr auto skip = PHI; // value between 0 and 2
     const auto skip_distance = both ? std::sqrt(1.0 + skip) : std::sqrt(3.0 - skip);
-    // Build initial queue of regions >= binwidth wide to search from each group.
     const auto group0 = groups.cbegin();
     for (auto groupi = group0; groupi != groups.cend(); ++groupi) {
       const auto penalty = penalty_for(groupi);
@@ -402,7 +395,7 @@ class CompactSwarm {
         // the plot and enqueue the regions between each of those dots. We don't place anything
         // from the other groups yet since their placements must account for the group penalties.
         if (groupi == group0) {
-          place_dot(*xi_1, 0.0, side, penalty);
+          place_dot(*xi_1, 0.0, side);
           ++xi_1;  // so that we queue (xi_1, xi_2) instead of [xi_1, xi_2) below.
         }
 
@@ -433,7 +426,7 @@ class CompactSwarm {
       } else {
         // lowest dot in the unplaced region is still where we thought it was => this is still the
         // lowest region
-        place_dot(*xi_new, y_new, s_new, u.penalty);
+        place_dot(*xi_new, y_new, s_new);
 
         if (u.xs && u.xs->size() > narrow_split_size) {
           // For narrow regions with a large number of unplaced dots we keep a vector of the

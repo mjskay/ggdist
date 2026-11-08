@@ -27,6 +27,9 @@
 /// `Rcpp::NumericVector`.
 template<typename Doubles>
 class StratifiedSwarm {
+  // CONSTANTS -----------------------------------------------------------------------------------
+  static constexpr double eps = relative_eps(1.0);
+
   // TYPES ---------------------------------------------------------------------------------------
   /// Direction of iteration when placing dots in a row.
   enum Direction : bool {
@@ -153,7 +156,7 @@ class StratifiedSwarm {
 
       const auto rows_from_target = std::abs(test_row_i - row_i);
       const auto y_offset = rows_from_target * one_over_strata;
-      const auto x_distance = std::sqrt(1 - sq(y_offset));
+      const auto x_distance = std::sqrt(1 - sq(y_offset)) - eps;
 
       auto x_loc_in_test_row = test_row_i->upper_bound(x);
       if (x_loc_in_test_row != test_row_i->end()) {
@@ -183,7 +186,7 @@ class StratifiedSwarm {
     out_y_arr[i] = static_cast<double>(row_i - origin_row_i) * row_height;
     ++i;
     row_i->insert(x_insert_loc, x);
-    min_next_x = x + negate_if<reverse>(1.0);
+    min_next_x = x + negate_if<reverse>(1.0 - eps);
 
     if (i % 1024_z == 0_z) check_interrupt();
     return true;

@@ -1,7 +1,6 @@
 #include "util.h"
 
 #include <Rcpp.h>
-#include <Rinternals.h>
 
 // wilkinson-esque methods ------------------------------------------------------------
 
@@ -14,12 +13,12 @@ Rcpp::IntegerVector wilkinson_bin_to_right_(const Rcpp::NumericVector& x, const 
   auto current_bin = 1_z;
   auto first_x = x[0];
 
-  bins[0] = 1;
+  bins[0] = 1_z;
   for (auto i = 1_z; i < n; ++i) {
     // This is equivalent to x[i] - first_x >= width but it accounts for machine precision.
-    // If we instead used `>=` directly some things that should be symmetric will not be
-    if (x[i] - first_x - width >= -eps) {
-      current_bin = current_bin + 1_z;
+    // If we instead used `>=` directly some things that should be symmetric will not be.
+    if (x[i] - first_x >= width - eps) {
+      ++current_bin;
       first_x = x[i];
     }
     bins[i] = current_bin;

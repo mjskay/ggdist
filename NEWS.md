@@ -6,10 +6,10 @@ Major changes:
   binwidth selection, and new layout options (including stackable swarms):
   * Rewrote the `"swarm"` dotplot layout from the ground up to improve performance, allow stacking
     groups, and provide additional parameters to control appearance. The new layout is much faster,
-    particularly for large plots. The new algorithm means the `{beeswarm}` package is no longer
-    needed to render swarms.
+    particularly for large plots, and reduces the appearance of uneven spacing of dots. The new
+    algorithm means the `{beeswarm}` package is no longer needed to render swarms.
   * The `order` aesthetic is now supported for all layouts in `geom_dots()`, including `"swarm"` and
-    `"weave"`.
+    `"weave"`, which means all layouts support stacking groups of dots.
   * The new `strata` parameter for the `"swarm"` layout adjusts a grid used for layout, where
     `strata = Inf` is a classic "compact swarm" layout and more regularly-spaced rows of dots can be
     created with with lower values, typically in the range of `1` to `8`.
@@ -24,10 +24,11 @@ Major changes:
     `span * binwidth` of each other (try `geom_dots(span = 1.25)`). In the `"bar"` layout it
     controls the width of the bars relative to the data resolution (try
     `geom_dots(layout = "bar", span = 0.5)`).
-  * The `"swarm"` and `"weave"` layouts now re-center contiguous clusters of dots around their mean
-    height when `side = "both"`. This makes the swarm more visually symmetrical, and particularly
-    makes small, isolated clusters less likely to appear lopsided (inspired by a question from
-    @jbengler at the ggextenders talk).
+  * The `"swarm"` and `"weave"` layouts are more visually symmetrical when `side = "both"` (a
+    problem first noted by a question from @jbengler at the ggextenders talk). These layouts now
+    re-center contiguous clusters of dots around their mean height, which makes small, isolated
+    clusters less likely to appear lopsided. The `"swarm"` layout also uses quasi-random tiebreaking
+    to alternate the placement of dots that could equally be placed on the top or bottom side.
   * Automatic binwidth detection in dots geometries now accounts for `layout` and `side` parameters
     to improve binwidth selection for non-default layouts, most notably `layout = "swarm"` and
     `side = "both"`. The binwidth search algorithm has also been improved. This may cause minor

@@ -16,7 +16,7 @@ constexpr inline auto PHI = 1.6180339887498949;
 
 template<typename Numeric>
 constexpr auto relative_eps(const Numeric x) -> Numeric {
-  return  x * (0x1p3 * std::numeric_limits<Numeric>::epsilon());
+  return  x * (0x1p8 * std::numeric_limits<Numeric>::epsilon());
 }
 
 // literals ---------------------------------------------------------------------------
@@ -38,6 +38,7 @@ template<typename V>
 constexpr auto sq(const V x) noexcept(noexcept(x * x)) -> V {
   return x * x;
 }
+
 /// Functor for `min()` with quasi-random tiebreaking.
 /// To avoid the bias that would result by always returning the left or right argument in cases of a
 /// tie, `TiebreakMin` (implicitly) tracks the number of calls that have resulted in a tie (n) and
