@@ -58,18 +58,17 @@ class StratifiedSwarm {
     : xs_list{xs_list},
       xsize{xsize},
       ysize{ysize},
-      signed_side{signed_side},
       both{signed_side == 0},
+      side{Side::from_signed(signed_side)},
       strata{strata},
+      one_over_strata{1.0 / strata},
       check_interrupt{check_interrupt},
       n{sum_sizes(xs_list)},
       out_x_vec(n),
       out_y_vec(n),
       out_x_arr{out_x_vec.begin()},
       out_y_arr{out_y_vec.begin()},
-      row_height{
-        (both ? 1.0 : static_cast<double>(signed_side)) * ysize / static_cast<double>(strata)
-      } {};
+      row_height{ysize * one_over_strata * side.direction()} {};
 
   // FIELDS --------------------------------------------------------------------------------------
  private:
@@ -80,12 +79,14 @@ class StratifiedSwarm {
   const double xsize;
   /// Size of dots in the y dimension.
   const double ysize;
-  //// Side we are placing on (-1 = bottom, 0 = both, 1 = top).
-  const int signed_side;
   /// Are we placing dots on both sides?
   const bool both;
+  /// Side we are placing on (always `TOP` if `both` is `false`).
+  const Side side;
   /// Number of rows in the grid in a distance of 1 `ysize`.
   const std::ptrdiff_t strata;
+  /// 1/strata
+  const double one_over_strata;
   /// Callback used to check for interrupts during processing
   const std::function<void()>& check_interrupt;
   /// Total number of dots
@@ -106,8 +107,7 @@ class StratifiedSwarm {
 
   /// Row height
   /// Height of a single fractional row (ysize / strata) times the direction of plotting.
-  /// Positive if `signed_side == 1` or `0` ("top" or "both"), negative if `signed_side == -1`
-  /// ("bottom").
+  /// Positive if `side == TOP`, negative if `side == BTM`.
   const double row_height;
 
   /// Normalized x positions of unplaced dots in the group we are currently placing
@@ -151,8 +151,8 @@ class StratifiedSwarm {
     for (auto test_row_i = first_row_i; test_row_i != last_row_i; ++test_row_i) {
       if (test_row_i->empty()) continue;
 
-      const auto rows_from_target = static_cast<double>(std::abs(test_row_i - row_i));
-      const auto y_offset = rows_from_target / static_cast<double>(strata);
+      const auto rows_from_target = std::abs(test_row_i - row_i);
+      const auto y_offset = rows_from_target * one_over_strata;
       const auto x_distance = std::sqrt(1 - sq(y_offset));
 
       auto x_loc_in_test_row = test_row_i->upper_bound(x);
@@ -175,7 +175,7 @@ class StratifiedSwarm {
 
       // if the test row is the target row we save x_insert_loc so we can give a hint to
       // speed up the call to row_i->insert() below
-      if (rows_from_target == 0.0) x_insert_loc = x_loc_in_test_row;
+      if (rows_from_target == 0) x_insert_loc = x_loc_in_test_row;
     }
 
     // Place dot
@@ -196,27 +196,34 @@ class StratifiedSwarm {
   auto place_row() -> bool {
     if (unplaced.empty()) return false;
 
-    const bool place_both = both && row_num > 0;  // center (origin) row only placed once
-    auto min_next_x = reverse ? INF : -INF;
-    auto min_next_x_top = min_next_x;
-    auto min_next_x_btm = min_next_x;
+    constexpr auto min_x = reverse ? INF : -INF;
+    double min_next_x_[2] = {min_x, min_x};
+    std::ptrdiff_t row_offset[2] = {row_num, -row_num};
+
+    const auto place_both = both && row_num > 0;  // center (origin) row only placed once
+    // when place_both is true, we alternate trying the top or bottom first to balance placement
+    // when place_both is false, the value of `s` is arbitrary, so `false` (=> TOP) is fine
+    auto s = Side{place_both && i % 2};
+
     for (auto xi = begin_<reverse>(unplaced); xi != end_<reverse>(unplaced);) {
       const auto x = *xi;
 
-      // attempt to place the dot, updating min_next_x_{top,btm} so we can skip dots that are
+      // attempt to place the dot, updating min_next_x_[TOP|BTM] so we can skip dots that are
       // definitely not placeable (this is very important for performance, especially when binwidth
       // is large and many candidate dots are rejected)
       if (
-        place_dot<reverse>(x, origin_row_i + row_num, min_next_x_top) ||
-        (place_both && place_dot<reverse>(x, origin_row_i - row_num, min_next_x_btm))
+        place_dot<reverse>(x, origin_row_i + row_offset[s], min_next_x_[s]) ||
+        (place_both && place_dot<reverse>(x, origin_row_i + row_offset[!s], min_next_x_[!s]))
       ) {
         xi = erase_(unplaced, xi);
+        if (place_both) s = !s;
       } else {
         ++xi;
       }
 
       // skip dots that are definitely not placeable in this row
-      min_next_x = place_both ? min_<reverse>(min_next_x_top, min_next_x_btm) : min_next_x_top;
+      const auto min_next_x =
+        place_both ? min_<reverse>(min_next_x_[TOP], min_next_x_[BTM]) : min_next_x_[TOP];
       xi = advance_to_at_least(unplaced, xi, min_next_x);
     }
 

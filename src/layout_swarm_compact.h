@@ -107,15 +107,9 @@ class CompactSwarm {
       : x{x}, y{y} {};
 
     /// Order dots by their x value then by y value.
-    friend constexpr auto operator<(const Dot& d1, const Dot& d2) -> bool {
+    friend constexpr auto operator<(const Dot& d1, const Dot& d2) noexcept -> bool {
       return std::tie(d1.x, d1.y) < std::tie(d2.x, d2.y);
     }
-  };
-
-  /// One side of the plot.
-  enum Side : bool {
-    TOP = false,
-    BTM = true
   };
 
   /// Frontier of placed dots on one side of the plot.
@@ -136,7 +130,7 @@ class CompactSwarm {
       xsize{xsize},
       ysize{ysize},
       both{signed_side == 0},
-      side{signed_side == -1 ? BTM : TOP},
+      side{Side::from_signed(signed_side)},
       check_interrupt{check_interrupt},
       n{sum_sizes(xs_list)},
       out_x(n),
@@ -235,13 +229,18 @@ class CompactSwarm {
 
   // PRIVATE METHODS -----------------------------------------------------------------------------
  private:
+  /// `min()` with quasi-random tiebreaking.
+  /// Used to ensure dots with tied lowest `y` positions are distributed more evenly on the top and
+  /// bottom sides of dotplots when `both` is `true`.
+  TiebreakMin tiebreak_min;
+
   /// Calculate the placement penalty for a group at the given location.
   /// @param i Numerical group index (0-based).
-  auto penalty_for(const std::ptrdiff_t i) -> double {
+  constexpr auto penalty_for(const std::ptrdiff_t i) noexcept -> double {
     return i * group_penalty;
   }
   /// @param groupi Iterator to a group.
-  auto penalty_for(const GroupIt groupi) -> double {
+  auto penalty_for(const GroupIt groupi) noexcept -> double {
     return penalty_for(groupi - groups.cbegin());
   }
 
@@ -250,7 +249,7 @@ class CompactSwarm {
   /// be placed at without intersecting already-placed dots.
   /// @param x normalized x value of dot to attempt to place.
   /// @param s side to search on.
-  /// @returns a the lowest `y` value that `x` can be placed at on Side `s` without intersecting
+  /// @returns the lowest `y` value that `x` can be placed at on Side `s` without intersecting
   /// anything in the `frontier`. Normalized `y` positions are always non-negative values that
   /// increase positively away from the axis (i.e. they are negated if `s == BTM`).
   auto min_dot_y(const double x, const Side s) -> double {
@@ -301,7 +300,7 @@ class CompactSwarm {
   /// away from the axis (i.e. they are negated if `s == BTM`).
   auto min_region_y(const XIt xi_1, const XIt xi_2) -> std::tuple<double, XIt, Side> {
     if (both) {
-      return std::min(min_region_y(xi_1, xi_2, TOP), min_region_y(xi_1, xi_2, BTM));
+      return tiebreak_min(min_region_y(xi_1, xi_2, TOP), min_region_y(xi_1, xi_2, BTM));
     } else {
       return min_region_y(xi_1, xi_2, side);
     }
@@ -375,7 +374,7 @@ class CompactSwarm {
 
     // output the non-normalized x and y positions
     out_x_arr[i] = x * xsize;
-    out_y_arr[i] = y * ysize * (s ? -1.0 : 1.0);
+    out_y_arr[i] = y * ysize * s.direction();
     ++i;
 
     if (i % 1024_z == 0_z) check_interrupt();
@@ -386,13 +385,18 @@ class CompactSwarm {
   /// Run the compact swarm algorithm.
   /// @returns [x, y] The x and y positions of placed dots.
   auto place_dots() -> std::pair<Doubles, Doubles> {
+    // When placing the first row on both sides, we can skip by a value between 1 (next dot can be
+    // right next to previous) and sqrt(3) (the spacing of a hexagonal circle packing). Somewhere
+    // in between is usually best to reduce visual artifacts, e.g. PHI or sqrt(2).
+    constexpr auto skip = PHI; // value between 0 and 2
+    const auto skip_distance = both ? std::sqrt(1.0 + skip) : std::sqrt(3.0 - skip);
     // Build initial queue of regions >= binwidth wide to search from each group.
     const auto group0 = groups.cbegin();
     for (auto groupi = group0; groupi != groups.cend(); ++groupi) {
       const auto penalty = penalty_for(groupi);
 
       for (auto xi_1 = groupi->cbegin(); xi_1 != groupi->cend();) {
-        const auto xi_2 = std::lower_bound(xi_1, groupi->cend(), *xi_1 + 1.0);
+        const auto xi_2 = std::lower_bound(xi_1, groupi->cend(), *xi_1 + skip_distance);
 
         // We can quickly place a row of non-overlapping dots from the first group at the base of
         // the plot and enqueue the regions between each of those dots. We don't place anything

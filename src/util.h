@@ -10,13 +10,13 @@
 
 // constants --------------------------------------------------------------------------
 
-constexpr auto INF = std::numeric_limits<double>::infinity();
+constexpr inline auto INF = std::numeric_limits<double>::infinity();
 
-constexpr auto PHI = 1.6180339887498949;
+constexpr inline auto PHI = 1.6180339887498949;
 
 template<typename Numeric>
 constexpr auto relative_eps(const Numeric x) -> Numeric {
-  return 8 * x * std::numeric_limits<Numeric>::epsilon();
+  return  x * (0x1p3 * std::numeric_limits<Numeric>::epsilon());
 }
 
 // literals ---------------------------------------------------------------------------
@@ -35,27 +35,56 @@ constexpr std::size_t operator""_uz(unsigned long long n) {
 
 /// square a value
 template<typename V>
-constexpr auto sq(const V x) -> V {
+constexpr auto sq(const V x) noexcept(noexcept(x * x)) -> V {
   return x * x;
 }
+/// Functor for `min()` with quasi-random tiebreaking.
+/// To avoid the bias that would result by always returning the left or right argument in cases of a
+/// tie, `TiebreakMin` (implicitly) tracks the number of calls that have resulted in a tie (n) and
+/// uses the value of the golden ratio low-discrepency sequence tiebreak_n = (n * phi) mod 1 to pick
+/// the value to return for the nth tie.
+class TiebreakMin {
+ private:
+  /// Tiebreak state in [0, 1).
+  /// We break toward `x` when `tiebreak < 0.5`.
+  double tiebreak = 0.0;
+
+ public:
+  /// `min()` where the direction that ties are broken towards follows a golden ratio sequence.
+  /// @tparam T Type of objects to compare.
+  /// @param x,y objects to compare.
+  /// @returns Equivalent of `std::min(x, y)` or `std::min(y, x)` depending on where we are in the
+  /// sequence of tiebreak directions.
+  template<typename T>
+  auto operator()(const T& x, const T& y) -> const T& {
+    if (x < y) {
+      return x;
+    } else if (y < x) {
+      return y;
+    } else {
+      tiebreak = std::fmod(tiebreak + PHI, 1.0);
+      return tiebreak < 0.5 ? x : y;
+    }
+  }
+};
 
 // container helpers ---------------------------------------------------------------------------
 
 /// Type for signed size of a container
 template<typename C>
-using ssize_type =
+using container_ssize_t =
   std::common_type_t<std::ptrdiff_t, std::make_signed_t<decltype(std::declval<C>().size())>>;
 
 /// Signed size of a container (from C++20)
 template<typename C>
-constexpr auto ssize_(const C& container) -> ssize_type<C> {
-  return static_cast<ssize_type<C>>(container.size());
+constexpr auto ssize_(const C& container) -> container_ssize_t<C> {
+  return static_cast<container_ssize_t<C>>(container.size());
 }
 
 /// Signed sum of sizes of a container of containers
 template<typename Cs>
-constexpr auto sum_sizes(const Cs& containers) -> ssize_type<typename Cs::value_type> {
-  auto n = ssize_type<typename Cs::value_type>{0};
+constexpr auto sum_sizes(const Cs& containers) -> container_ssize_t<typename Cs::value_type> {
+  auto n = container_ssize_t<typename Cs::value_type>{0};
   for (const auto& c : containers) n += c.size();
   return n;
 }
@@ -98,7 +127,7 @@ template<typename It>
 struct is_reverse_iterator<It, std::void_t<decltype(std::declval<It>().base())>>
   : std::is_base_of<decltype(std::reverse_iterator(std::declval<It>().base())), It> {};
 template<typename It>
-constexpr bool is_reverse_iterator_v = is_reverse_iterator<It>::value;
+constexpr inline auto is_reverse_iterator_v = is_reverse_iterator<It>::value;
 
 static_assert(!is_reverse_iterator_v<std::vector<double>::iterator>);
 static_assert(!is_reverse_iterator_v<std::vector<double>::const_iterator>);
@@ -112,7 +141,7 @@ template<typename It>
 struct is_const_iterator<It, std::void_t<typename std::iterator_traits<It>::reference>>
   : std::is_const<std::remove_reference_t<typename std::iterator_traits<It>::reference>> {};
 template<typename It>
-constexpr bool is_const_iterator_v = is_const_iterator<It>::value;
+constexpr inline auto is_const_iterator_v = is_const_iterator<It>::value;
 
 static_assert(!is_const_iterator_v<std::vector<double>::iterator>);
 static_assert(!is_const_iterator_v<std::vector<double>::reverse_iterator>);
@@ -199,11 +228,70 @@ inline auto advance_to_at_least(C& container, It it, V&& min_value, Comp&& comp 
   }
 }
 
+// dotplot side ------------------------------------------------
+
+/// One side of a dotplot.
+/// Lightweight representation of a single side of a dotplot (does not represent "both", which
+/// is converted to TOP) with conversion to other types:
+/// | Side | bool  | int | .direction() |
+/// |------|-------|-----|--------------|
+/// | TOP  | false | 0   |  1.0         |
+/// | BTM  | true  | 1   | -1.0         |
+struct Side {
+  bool bottom = false;
+
+  constexpr Side(const bool bottom)
+    : bottom{bottom} {};
+
+  /// Convert signed side to a Side.
+  /// signed_side | Side::from_sign(signed_side) |
+  /// ------------| ---------------------------- |
+  ///           1 | TOP                          |
+  ///           0 | TOP                          |
+  ///          -1 | BTM                          |
+  /// direction() and from_signed() are purposely not inverses: from_signed() converts "both" to
+  /// "top" because Side only ever represents a single side.
+  template<typename Numeric>
+  static constexpr auto from_signed(const Numeric sign) noexcept(noexcept(sign <= -1)) -> Side {
+    return sign <= -1;
+  }
+
+  constexpr operator bool() const noexcept {
+    return bottom;
+  }
+
+  /// Direction.
+  /// side | .direction() |
+  ///  TOP |          1.0 |
+  ///  BTM |         -1.0 |
+  constexpr auto direction() const noexcept -> int {
+    return 1 - bottom * 2;
+  }
+
+  /// The opposite side.
+  constexpr friend auto operator!(const Side side) noexcept -> Side {
+    return !side.bottom;
+  };
+
+  /// Comparison of sides.
+  /// Side is weakly ordered (`x < y` is always `false`) so that Sides do not affect comparisons
+  /// (e.g. in tuples), which ensures that when placing dots on both sides, two dots with the same
+  /// placement `y` height on opposite sides are considered to have equivalent height.
+  constexpr friend auto operator<(const Side x, const Side y) noexcept -> bool {
+    return false;
+  };
+};
+constexpr inline auto TOP = Side{false};
+constexpr inline auto BTM = Side{true};
+
 // search ------------------------------------------------------
 
 /// Find minimum of unimodal f(*x) for x in the sequence [lo, hi).
 /// Uses a golden section search designed for expensive functions: it avoids re-evaluating f() on
 /// already-checked values.
+/// Uses the less than operator to compare values: The type returned by `f(*x)` must have an
+/// implementation of `<` that is weakly ordered. Ties are broken in favor of later values in the
+/// sequence.
 /// @param lo iterator to lower limit of interval on a container of sorted values.
 /// @param hi iterator to upper limit of interval on a container of sorted values.
 /// Must have `hi > lo` (i.e. the sequence must have length >= 1).
@@ -214,7 +302,7 @@ inline auto advance_to_at_least(C& container, It it, V&& min_value, Comp&& comp 
 template<typename It, typename F>
 inline auto unimodal_min(It lo, It hi, const F f) -> std::pair<decltype(f(*lo)), It> {
   assert(hi > lo);
-  if (*lo == *(hi - 1_z)) return {f(*lo), lo};  // f is constant or n = 1
+  if (*lo == *(hi - 1_z)) return {f(*(hi - 1_z)), hi - 1_z};  // f is constant or n = 1
 
   // Initialize probe points
   // At this point we know that n is >= 2. We initialize as follows:
@@ -292,11 +380,11 @@ inline auto unimodal_min(It lo, It hi, const F f) -> std::pair<decltype(f(*lo)),
 
   auto best = lo;
   auto f_best = f0;
-  if (f1 < f_best) {
+  if (!(f_best < f1)) {
     best = m1;
     f_best = f1;
   }
-  if (f2 < f_best) {
+  if (!(f_best < f2)) {
     best = m2;
     f_best = f2;
   }
