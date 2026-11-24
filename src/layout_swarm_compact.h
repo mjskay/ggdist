@@ -102,9 +102,11 @@ class CompactSwarm {
 
     /// Order unplaced regions by their `y` value (accounting for group penalties).
     friend auto operator>(const Unplaced& u1, const Unplaced& u2) noexcept -> bool {
-      return
-        std::tuple{u1.y + u1.penalty, u1.penalty, *u1.xi_1} >
-        std::tuple{u2.y + u2.penalty, u2.penalty, *u2.xi_1};
+      const auto y1 = u1.y + u1.penalty;
+      const auto y2 = u2.y + u2.penalty;
+      // NOTE: *u2.xi_1 and *u1.xi_1 are deliberately swapped so that we pick the higher x value
+      // on ties to be consistent with unimodal_min()
+      return std::tie(y1, u1.penalty, *u2.xi_1) > std::tie(y2, u2.penalty, *u1.xi_1);
     }
   };
 

@@ -305,6 +305,27 @@ inline auto unimodal_min(It lo, It hi, const F f) -> std::pair<decltype(f(*lo)),
   assert(hi > lo);
   if (*lo == *(hi - 1_z)) return {f(*(hi - 1_z)), hi - 1_z};  // f is constant or n = 1
 
+  auto f_lo = f(*lo);
+  auto best = lo;
+  auto f_best = f_lo;
+
+  // to behave better in cases of functions that are not actually unimodal, we keep track of the
+  // lowest value as we go rather than just determining it from the final three points.
+  const auto add_guess = [&best, &f_best](const auto guess, const auto f_guess) {
+    if (f_guess < f_best || (!(f_best < f_guess) && best < guess)) {
+      best = guess;
+      f_best = f_guess;
+    }
+  };
+
+  if (hi - lo > 3_z) {
+    // we want to make sure we always check both endpoints, but the upper endpoint is only
+    // guaranteed to be evaluated by the algorithm if the function is actually unimodal, so if we
+    // have 4 values we check the last value then reduce the search space by 1.
+    --hi;
+    add_guess(hi, f(*hi));
+  }
+
   // Initialize probe points
   // At this point we know that n is >= 2. We initialize as follows:
   //         lo, m1, m2, hi
@@ -316,16 +337,17 @@ inline auto unimodal_min(It lo, It hi, const F f) -> std::pair<decltype(f(*lo)),
   // This initialization ensures:
   //   lo  <  m1  <= m2  <  hi   (for n = 2)
   //   lo  <  m1  <  m2  <  hi   (for n > 2)
-  auto f0 = f(*lo);
 
   auto m1 = lo + std::round((hi - lo) * (2.0 - PHI));
-  auto f1 = f(*m1);
+  auto f_m1 = f(*m1);
+  add_guess(m1, f_m1);
 
   auto m2 = m1 + std::round((hi - m1) * (2.0 - PHI));
-  auto f2 = m1 == m2 ? f1 : f(*m2);
+  auto f_m2 = m1 == m2 ? f_m1 : f(*m2);
+  add_guess(m2, f_m2);
 
   while (hi - lo > 3_z) {
-    if (f1 < f2) {
+    if (f_m1 < f_m2) {
       // minimum is in [lo, m2):
       //    [lo,     m1, m2, hi)
       //     vv      vv  vv
@@ -336,14 +358,15 @@ inline auto unimodal_min(It lo, It hi, const F f) -> std::pair<decltype(f(*lo)),
 
       // use old m1 as new m2
       m2 = m1;
-      f2 = f1;
+      f_m2 = f_m1;
 
       // compute new m1
       if (m2 - lo > 1_z) {
         // m2 - lo > 1 implies 1 <= round((m2 - lo) * (2.0 - PHI)) < (m2 - lo),
         // so the new m1 (below) will satisfy lo < m1 < m2
         m1 -= std::round((m2 - lo) * (2.0 - PHI));
-        f1 = f(*m1);
+        f_m1 = f(*m1);
+        add_guess(m1, f_m1);
       }
     } else {
       // minimum is in [m1, hi):
@@ -353,18 +376,19 @@ inline auto unimodal_min(It lo, It hi, const F f) -> std::pair<decltype(f(*lo)),
       //                 ^^
       //                 new
       lo = m1;
-      f0 = f1;
+      f_lo = f_m1;
 
       // use old m2 as new m1
       m1 = m2;
-      f1 = f2;
+      f_m1 = f_m2;
 
       // compute new m2
       if (hi - m1 > 1_z) {
         // hi - m1 > 1 implies 1 <= round((hi - m1) * (2.0 - PHI)) < (hi - m1),
         // so the new m2 (below) will satisfy m1 < m2 < hi
         m2 += std::round((hi - m2) * (2.0 - PHI));
-        f2 = f(*m2);
+        f_m2 = f(*m2);
+        add_guess(m2, f_m2);
       }
     }
   }
@@ -378,17 +402,6 @@ inline auto unimodal_min(It lo, It hi, const F f) -> std::pair<decltype(f(*lo)),
   // This way we know that the minimum is in either lo, m1, or m2, and
   // that f(*lo), f(*m1), and f(*m2) have already been evaluated.
   assert(m1 - lo <= 1_z && m2 - m1 <= 1_z && hi - m2 <= 1_z);
-
-  auto best = lo;
-  auto f_best = f0;
-  if (!(f_best < f1)) {
-    best = m1;
-    f_best = f1;
-  }
-  if (!(f_best < f2)) {
-    best = m2;
-    f_best = f2;
-  }
 
   return {f_best, best};
 }
