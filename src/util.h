@@ -90,6 +90,31 @@ constexpr auto sum_sizes(const Cs& containers) -> container_ssize_t<typename Cs:
   return n;
 }
 
+/// Remove gap between two intervals
+/// Given iterators `x_0 <= x_n <= y_0 <= y_n` representing intervals `[x_0, x_n)` and `[y_0, y_n)`
+/// with a (possible) gap between them, remove the gap `[x_n, y_0)` and return lower and upper
+/// bounds of the combined interval. Removal is done by moving the smaller interval to be adjacent
+/// to the larger. The length of the underlying sequence is not changed.
+/// @param x_0,x_n Bounds of the right-open interval `[x_0, x_n)`
+/// @param y_0,y_n Bounds of the right-open interval `[y_0, y_n)`
+/// @returns `{lo, hi}` Bounds of the right-open interval `[lo, hi)` containing the concatenation of
+/// `[x_0, x_n)` and `[y_0, y_n)`.
+/// @complexity `O(min(x_n - x_0, y_n - y_0))`
+template<typename It>
+constexpr auto remove_gap(const It x_0, const It x_n, const It y_0, const It y_n) -> std::pair<It, It> {
+  if (x_n == y_0) return {x_0, y_n};
+  const auto n_x = x_n - x_0;
+  if (n_x == 0) return {y_0, y_n};
+  const auto n_y = y_n - y_0;
+  if (n_y == 0) return {x_0, x_n};
+
+  if (n_x < n_y) {
+    return {std::move_backward(x_0, x_n, y_0), y_n};
+  } else {
+    return {x_0, std::move(y_0, y_n, x_n)};
+  }
+}
+
 // reversible sequence helpers ------------------------------------------------------
 
 // These helpers allow us to write the core stratified swarm placement methods in a way that

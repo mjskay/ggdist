@@ -6,7 +6,6 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
-#include <memory>
 #include <queue>
 #include <set>
 #include <tuple>
@@ -60,13 +59,13 @@ class CompactSwarm {
 
   // TYPES ---------------------------------------------------------------------------------------
   /// A group of normalized x values to place
-  using Xs = std::deque<double>;
+  using Xs = std::vector<double>;
   /// Iterator pointing to a normalized x value
-  using XIt = Xs::const_iterator;
+  using XIt = Xs::iterator;
   /// Vector of groups
   using Groups = std::vector<Xs>;
   /// Iterator pointing to a Group
-  using GroupIt = Groups::const_iterator;
+  using GroupIt = Groups::iterator;
 
   /// An unplaced region containing one or more dots.
   /// Represents all unplaced dots from one group in the half-open interval [xi_1, xi_2).
@@ -79,26 +78,18 @@ class CompactSwarm {
     double y;
     /// Group-specific penalty applied to `y` when queueing it for placement.
     double penalty;
-    /// Optional vector of normalized unplaced points in this region.
-    /// When present, `xi_1` and `xi_2` are iterators on `xs`. When a narrow region contains many
-    /// unplaced dots, we do not split it into sub-regions and instead copy its elements into `xs`
-    /// and remove them as they are placed. This helps keep the `next_unplaced` queue from filling
-    /// with many regions that must be ejected and re-inserted often. See `queue_region()`.
-    std::shared_ptr<Xs> xs;
 
     /// A region of unplaced dots in the plot.
     Unplaced(
       const XIt xi_1,
       const XIt xi_2,
       const double y,
-      const double penalty,
-      const std::shared_ptr<Xs> xs
-    )
+      const double penalty
+    ) noexcept
       : xi_1{xi_1},
         xi_2{xi_2},
         y{y},
-        penalty{penalty},
-        xs{xs} {};
+        penalty{penalty} {};
 
     /// Order unplaced regions by their `y` value (accounting for group penalties).
     friend auto operator>(const Unplaced& u1, const Unplaced& u2) noexcept -> bool {
@@ -118,7 +109,7 @@ class CompactSwarm {
     /// Normalized y position
     double y;
 
-    constexpr Dot(const double x, const double y)
+    constexpr Dot(const double x, const double y) noexcept
       : x{x}, y{y} {};
 
     /// Order dots by their x value then by y value.
@@ -152,6 +143,7 @@ class CompactSwarm {
     groups.reserve(xs_list.size());
     for (const auto& xs : xs_list) {
       auto& group = groups.emplace_back();
+      group.reserve(xs.size());
       for (const auto x : xs) {
         // we divide by xsize here so that all the distance calculations for checking
         // overlaps can be done in standardized units of 1 dot diameter, then we
@@ -241,7 +233,7 @@ class CompactSwarm {
   /// The placement penalty for a given group.
   /// @param groupi Iterator to a group.
   auto penalty_for(const GroupIt groupi) const noexcept -> double {
-    return (groupi - groups.cbegin()) * group_penalty;
+    return (groupi - groups.begin()) * group_penalty;
   }
 
   /// Find the minimum y placement of a dot on one side of the chart.
@@ -260,7 +252,7 @@ class CompactSwarm {
       existing_dot != frontier[s].end();
     ) {
       const auto x_distance = std::abs(x - existing_dot->x);
-      if (x_distance >= 1.0) break;  // all further dots must be out of range
+      if (x_distance > 1.0) break;  // all further dots must be out of range
 
       if (existing_dot->y < frontier_min_y) {
         // this existing dot will never collide with any future dots, we can remove it to make
@@ -318,32 +310,15 @@ class CompactSwarm {
   /// @param xi_1 lower limit of region.
   /// @param xi_2 upper limit of region.
   /// @param penalty the group placement penalty applied to dots in this region.
-  /// @param xs Optional vector of normalized unplaced points:
-  ///  - if not provided, `xi_1` and `xi_2` are iterators on an element of `groups`
-  ///  - if provided, `xs` is a subset of the points in one of the elements of `groups` containing
-  ///    unplaced dots from a region of that group, and `xi_1` and `xi_2` are iterators on `xs`.
   template<bool guess = true>
-  void queue_region(XIt xi_1, XIt xi_2, const double penalty, std::shared_ptr<Xs> xs = nullptr) {
+  void queue_region(XIt xi_1, XIt xi_2, const double penalty) {
     if (xi_2 <= xi_1) return;
-
-    if (!xs && xi_2 - xi_1 > narrow_split_size && *(xi_2 - 1_z) - *xi_1 <= narrow_binwidth) {
-      // If an interval [xi_1, xi_2) has many unplaced dots and is narrow, it is expensive to split
-      // that interval into many separate unplaced regions in the queue, because whenever one dot in
-      // that interval is placed we will tend to need to eject and re-calculate the lowest height of
-      // all of the unplaced regions in that interval. Instead, for such an interval, we copy the
-      // points in that interval into a new vector and stop splitting it into more regions on
-      // placement (instead we will just erase values from `xs` as we place dots) until it only has
-      // a small number of dots left.
-      xs = std::make_shared<Xs>(xi_1, xi_2);
-      xi_1 = xs->cbegin();
-      xi_2 = xs->cend();
-    }
 
     if constexpr (guess) {
       const auto [y, xi, s] = min_region_y(xi_1, xi_2);
-      next_unplaced.emplace(xi_1, xi_2, y, penalty, xs);
+      next_unplaced.emplace(xi_1, xi_2, y, penalty);
     } else {
-      next_unplaced.emplace(xi_1, xi_2, 0.0, penalty, xs);
+      next_unplaced.emplace(xi_1, xi_2, 0.0, penalty);
     }
   }
 
@@ -386,12 +361,12 @@ class CompactSwarm {
     // in between is usually best to reduce visual artifacts, e.g. PHI or sqrt(2).
     constexpr auto skip = PHI; // value between 0 and 2
     const auto skip_distance = both ? std::sqrt(1.0 + skip) : std::sqrt(3.0 - skip);
-    const auto group0 = groups.cbegin();
-    for (auto groupi = group0; groupi != groups.cend(); ++groupi) {
+    const auto group0 = groups.begin();
+    for (auto groupi = group0; groupi != groups.end(); ++groupi) {
       const auto penalty = penalty_for(groupi);
 
-      for (auto xi_1 = groupi->cbegin(); xi_1 != groupi->cend();) {
-        const auto xi_2 = std::lower_bound(xi_1, groupi->cend(), *xi_1 + skip_distance);
+      for (auto xi_1 = groupi->begin(); xi_1 != groupi->end();) {
+        const auto xi_2 = std::lower_bound(xi_1, groupi->end(), *xi_1 + skip_distance);
 
         // We can quickly place a row of non-overlapping dots from the first group at the base of
         // the plot and enqueue the regions between each of those dots. We don't place anything
@@ -430,22 +405,21 @@ class CompactSwarm {
         // lowest region
         place_dot(*xi_new, y_new, s_new);
 
-        if (u.xs && u.xs->size() > narrow_split_size) {
-          // For narrow regions with a large number of unplaced dots we keep a vector of the
-          // remaining elements and erase from it, which is faster than putting many small regions
-          // with overlapping dots in the queue.
-          // We know we can erase here because `xs` is created when its size is > narrow_split_size
-          // and multiple references to it are only ever created after it is split, which occurs
-          // after its size is <= narrow_split_size (after which this branch will never be taken).
-          assert(u.xs.use_count() == 1);
-          u.xs->erase(xi_new);
-          queue_region(u.xs->cbegin(), u.xs->cend(), u.penalty, u.xs);
+        if (u.xi_2 - u.xi_1 > narrow_split_size && *(u.xi_2 - 1_z) - *u.xi_1 <= narrow_binwidth) {
+          // If an interval [xi_1, xi_2) has many unplaced dots and is narrow, it is expensive to
+          // split the interval into separate unplaced regions in the queue, because whenever one
+          // dot in that interval is placed we will tend to need to eject and re-calculate the
+          // lowest height of all of the other unplaced regions in that interval. Instead, we remove
+          // placed dots in that interval until it has a small number (<= narrow_split_size) dots
+          // left, then go back to splitting it.
+          const auto [xi_1_new, xi_2_new] = remove_gap(u.xi_1, xi_new, xi_new + 1_z, u.xi_2);
+          queue_region(xi_1_new, xi_2_new, u.penalty);
         } else {
           // For wide regions or regions with a small number of unplaced points, we split the region
           // and queue both halves:
           // [xi_1, xi_2) \ {xi_new} == [xi_1, xi_new) U (xi_new, xi_2)
-          queue_region(u.xi_1, xi_new, u.penalty, u.xs);
-          queue_region(xi_new + 1_z, u.xi_2, u.penalty, u.xs);
+          queue_region(u.xi_1, xi_new, u.penalty);
+          queue_region(xi_new + 1_z, u.xi_2, u.penalty);
         }
       }
     }
