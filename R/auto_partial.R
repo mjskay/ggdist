@@ -134,10 +134,10 @@ partial_self = function(name = NULL, waivable = TRUE) {
 #' argument).
 #' @param required <[character]> Names of arguments that will be made to be
 #' required arguments. By default all arguments without defaults are required
-#' to be passed before the function is evaluated; any arguments in this list 
+#' to be passed before the function is evaluated; any arguments in this list
 #' will also be made to be required. Particularly useful to specify required
 #' arguments when `f` is an [S7_class][S7::new_class], as by default \pkg{S7}
-#' constructors do not contain arguments without a default value (and thus 
+#' constructors do not contain arguments without a default value (and thus
 #' have no required arguments).
 #' @returns A modified version of `f` that will automatically be partially
 #' applied if all of its required arguments are not given.
@@ -158,14 +158,14 @@ partial_self = function(name = NULL, waivable = TRUE) {
 auto_partial = function(f, name = NULL, waivable = TRUE, required = character()) {
   if (inherits(f, "S7_class")) {
     return(new_class(
-      name = f@name, 
-      parent = f@parent, 
-      package = f@package, 
+      name = f@name,
+      parent = f@parent,
+      package = f@package,
       properties = f@properties,
       abstract = f@abstract,
       constructor = auto_partial(
-        f@constructor, 
-        name = name %||% f@name, 
+        f@constructor,
+        name = name %||% f@name,
         waivable = waivable,
         required = required
       ),
@@ -186,13 +186,20 @@ auto_partial = function(f, name = NULL, waivable = TRUE, required = character())
   # find the required arguments
   is_required_arg = map_lgl_(f_args, rlang::is_missing)
   required_arg_names = names(f_args)[is_required_arg]
-  stopifnot(all(required %in% names(f_args)))
   required_arg_names = setdiff(union(required_arg_names, required), "...")
 
   # build a logical expression testing to see if any required args are missing
   any_required_args_missing = Reduce(
     function(x, y) expr(!!x || !!y),
-    lapply(required_arg_names, function(arg_name) expr(missing(!!as.symbol(arg_name))))
+    lapply(required_arg_names, function(arg_name) {
+      if (arg_name %in% names(f_args)) {
+        expr(missing(!!as.symbol(arg_name)))
+      } else if ("..." %in% names(f_args)) {
+        expr(!(!!arg_name %in% ...names()))
+      } else {
+        stop("Required argument `", arg_name, "` not found.")
+      }
+    })
   )
 
   partial_self_f = if (identical(environment(f), environment(partial_self))) {
