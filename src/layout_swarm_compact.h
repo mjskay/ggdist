@@ -6,11 +6,16 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <iterator>
+#include <map>
+#include <ostream>
 #include <queue>
 #include <set>
 #include <tuple>
 #include <utility>
 #include <vector>
+
+#include <Rcpp.h>
 
 // compact swarm layout --------------------------------------------------------------
 
@@ -30,12 +35,10 @@
 /// to the queue (to scale to layouts with many dots, the algorithm avoids splitting narrow unplaced
 /// regions with many dots in them as this can lead to a very large queue).
 ///
-/// Positions of placed dots are stored in a `frontier` sorted by x position. As dots are placed, we
-/// can determine the minimum y position of a placed dot that any subsequent dot could collide with
-/// (since we place dots in increasing y order, this is one dot height lower than the most
-/// recently-placed dot). We use this to prune dots from the frontier that will never collide with
-/// any remaining dots, which speeds up checks for collisions when determining the height a dot
-/// would be placed at.
+/// Positions of placed dots are stored in a `frontier` if dots along the top edge of the swarm. As
+/// dots are placed, we prune dots from the frontier that will never collide with any remaining
+/// dots, which speeds up checks for collisions when determining the height a dot would be placed
+/// at.
 ///
 /// Dots can be grouped, and groups of dots are stacked. Stacking is achieved by queueing regions
 /// for each group separately and applying a penalty to regions in the queue based on how far up in
@@ -119,7 +122,106 @@ class CompactSwarm {
   };
 
   /// Frontier of placed dots on one side of the plot.
-  using Frontier = std::set<Dot>;
+  struct Frontier {
+   private:
+    using TopDots = std::map<double, Dot>;
+
+    /// Dots along the top edge of the frontier ordered by their left edge.
+    TopDots top_dots;
+
+   public:
+    class iterator {
+     private:
+      typename TopDots::iterator it;
+
+     public:
+      using iterator_category = std::forward_iterator_tag;
+      using value_type = Dot;
+      using difference_type = typename TopDots::iterator::difference_type;
+      using pointer = Dot*;
+      using reference = Dot&;
+
+      iterator() = default;
+      iterator(const typename TopDots::iterator it)
+        : it(it) {}
+
+      reference operator*() const {
+        return it->second;
+      }
+      pointer operator->() const {
+        return &it->second;
+      }
+      iterator& operator++() {
+        ++it;
+        return *this;
+      }
+      iterator operator++(int) {
+        iterator tmp = *this;
+        ++(*this);
+        return tmp;
+      }
+      friend bool operator==(const iterator& x, const iterator& y) {
+        return x.it == y.it;
+      }
+      friend bool operator!=(const iterator& a, const iterator& b) {
+        return !(a == b);
+      }
+    };
+
+    /// Add a dot to the frontier.
+    /// Adds the interval `[x - 0.5, x + 0.5)` to the frontier containing the dot `{x, y}`.
+    /// @param x normalized x position of dot to add to the frontier
+    /// @param y normalized y position of dot to add to the frontier
+    void insert(const double x, const double y) {
+      // Rcpp::Rcout << "INSERT [" << x - 0.5 << "\t" << x << "\t" << x + 0.5 << ") = \t" << y << std::endl;
+      const auto lo = x - 0.5;
+      const auto hi = x + 0.5;
+      auto [it, _] = top_dots.insert_or_assign(lo, Dot{x, y});
+
+      // remove prior dot if needed
+      if (it != top_dots.begin()) {
+        auto it_m1 = std::prev(it);
+        if (it_m1 != top_dots.begin()) {
+          auto it_m2 = std::prev(it_m1);
+          if (it_m2->second.y > it_m1->second.y && x - it_m2->second.x <= std::sqrt(3)) {
+            it = top_dots.erase(it_m1);
+          }
+        }
+      }
+
+      // remove dots the new dot covers
+      auto old_dot = it->second;
+      for (++it; it != top_dots.end() && it->first < hi; it = top_dots.erase(it)) {
+        // Rcpp::Rcout << "REMOVE [" << it->first << "\t" << it->second.x << "\t\t)" << std::endl;
+        old_dot = it->second;
+      }
+
+      if (old_dot.x <= x) return;
+      if (it != top_dots.end()) {
+        if (it->first <= hi) return;
+        if (it->second.y > old_dot.y && it->first - hi <= std::sqrt(3.0) / 2.0) return;
+      }
+      // the last old dot we removed has its right edge beyond the right edge of the new dot, and
+      // there is a gap until the next dot.
+      // Rcpp::Rcout << "    -> [" << hi << "\t" << old_dot.x << "\t\t)" << std::endl;
+      top_dots.insert(it, {hi, old_dot});
+    }
+
+    /// Find the first dot in the frontier intersecting this dot
+    auto first_intersecting(const double x) -> iterator {
+      auto it = iterator{top_dots.upper_bound(x - 1.5)};
+      while (it != end() && it->x <= x - 1.0) ++it;
+      if (it != end() && it->x >= x + 1.0) it = end();
+      return it;
+    }
+
+    auto begin() -> iterator {
+      return top_dots.begin();
+    }
+    auto end() -> iterator {
+      return top_dots.end();
+    }
+  };
 
   // CONSTRUCTORS ---------------------------------------------------------------------------------
  public:
@@ -202,23 +304,8 @@ class CompactSwarm {
 
   /// "Frontier" of placed dots
   /// Contains placed dots in increasing x order. Used to find the lowest placed point for dots.
-  /// Automatically pruned to remove dots far enough below `frontier_min_y` that we will never need
-  /// to check them again.
+  /// Automatically pruned to remove dots we will never need to check them again.
   Frontier frontier[2];
-
-  /// Minimum y value of dots in the frontier.
-  /// This is the minimum y value of an already-placed dot that could intersect with any unplaced
-  /// dot. We update this minimum as we place dots and use it to remove values from the frontier
-  /// that we won't need to check against again.
-  ///
-  /// Because we place dots from lowest to highest, when there are no groups this is just the last
-  /// placed y value minus 1, because if any remaining dots could have intersected with a dot at
-  /// that position, it would have been placed at a lower y value than the most recently-placed dot.
-  ///
-  /// When there is more than 1 group, the logic is similar but must also account for the fact that
-  /// group penalties may delay the placement of dots that will be placed lower on the chart
-  /// (see `place_dot()`, which is responsible for updating this value).
-  double frontier_min_y = -1.0;
 
   /// Priority queue of regions to search for the lowest dot to place next.
   std::priority_queue<Unplaced, std::vector<Unplaced>, std::greater<Unplaced>> next_unplaced;
@@ -248,20 +335,14 @@ class CompactSwarm {
     auto y = 0.0;
 
     for (
-      auto existing_dot = frontier[s].upper_bound({x - 1.0, INF});
+      auto existing_dot = frontier[s].first_intersecting(x);
       existing_dot != frontier[s].end();
     ) {
       const auto x_distance = std::abs(x - existing_dot->x);
-      if (x_distance > 1.0) break;  // all further dots must be out of range
+      if (x_distance >= 1.0) break;  // all further dots must be out of range
 
-      if (existing_dot->y < frontier_min_y) {
-        // this existing dot will never collide with any future dots, we can remove it to make
-        // future checks more efficient.
-        existing_dot = frontier[s].erase(existing_dot);
-      } else {
-        y = std::max(y, std::sqrt(1.0 - sq(x_distance)) + existing_dot->y);
-        ++existing_dot;
-      }
+      y = std::max(y, std::sqrt(1.0 - sq(x_distance)) + existing_dot->y);
+      ++existing_dot;
     }
 
     // We round y values to the relative epsilon of the nearest whole row height to improve layout
@@ -323,24 +404,17 @@ class CompactSwarm {
   }
 
   /// Place a dot
-  /// Places a dot in `out_x_arr` and `out_y_arr` and updates the `frontier` and `frontier_min_y`
+  /// Places a dot in `out_x_arr` and `out_y_arr` and updates the `frontier`
   /// accordingly.
   /// @param x normalized x position to place dot at
   /// @param y normalized y position to place dot at
   /// @param s Side to place dot on
   void place_dot(const double x, const double y, const Side s) {
     // update the frontier
-    frontier[s].emplace(x, y);
+    frontier[s].insert(x, y);
     // when placing on both sides, the opposite frontier shares all points within 1 unit
     // of the axis since these can collide with dots on the other side.
-    if (both && y < 1) frontier[!s].emplace(x, -y);
-
-    // Update the minimum y position used to prune the frontier.
-    // If there is only one group, this is just y - 1.0 (since a dot more than 1 unit lower than the
-    // most recently-placed dot will never intersect with remaining dots). In the case of more than
-    // one group we must adjust frontier_min_y to account for penalties applied to groups placed
-    // after this group, otherwise we might prune dots from earlier groups too soon.
-    frontier_min_y = std::max(frontier_min_y, y - groups.size());
+    if (both && y < 1) frontier[!s].insert(x, -y);
 
     // output the non-normalized x and y positions
     out_x_arr[i] = x * xsize;
