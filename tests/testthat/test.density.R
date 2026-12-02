@@ -42,6 +42,25 @@ test_that("density_unbounded works", {
   expect_error(density_unbounded(c(1, 2, NA)), "must not contain missing \\(NA\\) values")
 })
 
+test_that("density limits retain data and reflection outside the evaluation grid", {
+  x = c(0, 0.25, 0.5, 0.9, 1.2, 2, 3.7, 4)
+  weights = c(1, 2, 1, 3, 1, 2, 1, 2) / 13
+  bw = 0.35
+  kde = function(at) sum(weights * dnorm(at, x, bw))
+  for (bounds in list(c(-Inf, Inf), c(0, Inf), c(-Inf, 4), c(0, 4))) {
+    d = density_bounded(x, weights, bandwidth = bw, bounds = bounds, limits = c(0.05, 0.6))
+    expected = vapply(d$x, function(at) {
+      kde(at) + kde(2 * bounds[[1]] - at) + kde(2 * bounds[[2]] - at)
+    }, numeric(1))
+    expect_equal(range(d$x), c(0.05, 0.6))
+    expect_lt(max(abs(d$y - expected)), 0.001)
+  }
+  d = density_unbounded(x, weights, bandwidth = bw, limits = c(NA, 0.6))
+  expect_equal(range(d$x), c(0, 0.6))
+  expect_lt(max(abs(d$y - vapply(d$x, kde, numeric(1)))), 0.001)
+  expect_length(density_bounded(x, limits = c(5, 6))$x, 0)
+})
+
 test_that("density_bounded(range_only = TRUE) works", {
   expect_equal(
     density_bounded(range_only = TRUE, trim = TRUE, bounder = bounder_cooke())(1:2),

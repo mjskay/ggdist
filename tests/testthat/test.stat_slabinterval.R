@@ -343,6 +343,20 @@ test_that("expand can take length two vector", {
 })
 
 
+test_that("sample slabs use all evaluation points inside the displayed limits", {
+  df = data.frame(x = c(1.1, 1.3, 1.8, 2.3, 4.5, 90))
+  p = ggplot(df, aes(x)) + scale_x_log10(limits = c(1, 5), oob = scales::oob_keep)
+  for (estimator in list(density_bounded(bandwidth = 0.2), "unbounded")) {
+    slab = layer_data(p + stat_slab(limits = c(1.2, 3), density = estimator, n = 51))
+    expect_equal(slab$x, seq(log10(1.2), log10(3), length.out = 51))
+    expect_equal(unique(slab$n), nrow(df))
+  }
+  estimator = density_unbounded(bandwidth = 0.2, limits = log10(c(1.5, 5)))
+  slab = layer_data(p + stat_slab(limits = c(1.2, 3), density = estimator, n = 51))
+  expect_equal(range(slab$x), log10(c(1.5, 3)))
+})
+
+
 # discrete distributions --------------------------------------------------
 
 test_that("characters work", {

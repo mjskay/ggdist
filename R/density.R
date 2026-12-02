@@ -15,6 +15,9 @@
 #' @param x <[numeric]> Sample to compute a density estimate for.
 #' @param weights <[numeric] | [NULL]> Optional weights to apply to `x`.
 #' @param n <scalar [numeric]> The number of grid points to evaluate the density estimator at.
+#' @param limits <length-2 [numeric]> Optional limits on the grid where the density is
+#' evaluated. Observations outside the limits are still used in the estimate.
+#' Use `NA` for an unrestricted endpoint.
 #' @param bandwidth <scalar [numeric] | [function] | [string][character]>
 #' Bandwidth of the density estimator. One of:
 #'   - a numeric: the bandwidth, as the standard deviation of the kernel
@@ -82,39 +85,31 @@ density_unbounded = auto_partial(name = "density_unbounded", function(
   adapt = 1,
   na.rm = FALSE,
   ...,
-  range_only = FALSE
+  range_only = FALSE, limits = NULL
 ) {
   if (n < 1) cli_abort("{.fun ggdist::density_unbounded} must have an {.arg n} of at least 1")
 
   x_label = as_label(enexpr(x))
   x = check_na(x, na.rm)
   if (isTRUE(range_only) && isTRUE(trim)) {
-    return(list(x = range(x), y = c(NA_real_, NA_real_)))
+    grid = density_grid_limits(range(x), limits)
+    return(list(x = grid, y = rep(NA_real_, length(grid))))
   }
 
   bw = get_bandwidth(x, bandwidth) * adjust
   cut = if (trim) 0 else 3
 
-  if (isTRUE(range_only)) {
-    return(list(
-      x = c(min(x) - cut * bw, max(x) + cut * bw),
-      y = c(NA_real_, NA_real_)
-    ))
-  }
+  grid = density_grid_limits(c(min(x) - cut * bw, max(x) + cut * bw), limits)
+  if (isTRUE(range_only)) return(list(x = grid, y = rep(NA_real_, length(grid))))
+  if (!length(grid)) return(empty_density(x, x_label, bw, match.call()))
 
   d = .density_adaptive(
     x, weights = weights,
     n = n, bw = bw, kernel = kernel,
-    cut = cut,
-    adapt = adapt
+    from = grid[[1]], to = grid[[2]], adapt = adapt
   )
 
-  d$data.name = x_label
-  # need to apply get_expr over match.call() instead of just using match.call()
-  # to remove tildes from the call created by partial application
-  d$call = as.call(lapply(match.call(), get_expr))
-  d$cdf = weighted_ecdf(x, weights)(d$x)
-  d
+  finish_density(d, x, weights, x_label, match.call())
 })
 
 
@@ -197,14 +192,15 @@ density_bounded = auto_partial(name = "density_bounded", function(
   adapt = 1,
   na.rm = FALSE,
   ...,
-  range_only = FALSE
+  range_only = FALSE, limits = NULL
 ) {
   if (n < 1) cli_abort("{.fun ggdist::density_bounded} must have an {.arg n} of at least 1")
 
   x_label = as_label(enexpr(x))
   x = check_na(x, na.rm)
   if (isTRUE(range_only) && isTRUE(trim)) {
-    return(list(x = range(x), y = c(NA_real_, NA_real_)))
+    grid = density_grid_limits(range(x), limits)
+    return(list(x = grid, y = rep(NA_real_, length(grid))))
   }
 
   # determine bandwidth and bounds
@@ -212,8 +208,22 @@ density_bounded = auto_partial(name = "density_bounded", function(
   left_bounded = right_bounded = NULL
   c(bounds, left_bounded, right_bounded) %<-% get_bounds(x, bw, bounds, bounder)
 
-  if (isTRUE(range_only)) {
-    return(list(x = bounds, y = c(NA_real_, NA_real_)))
+  support = if (trim) range(x) else bounds
+  grid = density_grid_limits(support, limits)
+  if (isTRUE(range_only)) return(list(x = grid, y = rep(NA_real_, length(grid))))
+  if (!length(grid)) return(empty_density(x, x_label, bw, match.call()))
+
+  if (any(grid != support)) {
+    # Evaluate each reflected interval at the requested resolution. The distance
+    # between the displayed interval and a bound can be arbitrarily large.
+    estimate = function(interval) .density_adaptive(
+      x, weights = weights, n = n, bw = bw, kernel = kernel,
+      from = interval[[1]], to = interval[[2]], adapt = adapt
+    )
+    d = estimate(grid)
+    if (left_bounded) d$y = d$y + rev(estimate(2 * bounds[[1]] - rev(grid))$y)
+    if (right_bounded) d$y = d$y + rev(estimate(2 * bounds[[2]] - rev(grid))$y)
+    return(finish_density(d, x, weights, x_label, match.call()))
   }
 
   # to get final n = requested n, if a bound is supplied, must add n - 1 values
@@ -249,12 +259,10 @@ density_bounded = auto_partial(name = "density_bounded", function(
     f = approx(d$x, f, x_trimmed)$y
     d$x = x_trimmed
   }
-
-  d$data.name = x_label
   d$y = f
-  d$call = as.call(lapply(match.call(), get_expr))
-  d$cdf = weighted_ecdf(x, weights)(d$x)
-  d
+
+
+  finish_density(d, x, weights, x_label, match.call())
 })
 
 
@@ -565,6 +573,29 @@ get_local_bandwidth = function(x, bandwidth, kernel, n) {
 
 
 # helpers -----------------------------------------------------------------
+
+density_grid_limits = function(support, limits) {
+  if (is.null(limits)) return(support)
+  if (!length(limits)) return(numeric(0))
+  lower = max(support[[1]], limits[[1]], na.rm = TRUE)
+  upper = min(support[[2]], limits[[2]], na.rm = TRUE)
+  if (lower > upper) numeric(0) else c(lower, upper)
+}
+
+finish_density = function(d, x, weights, x_label, call) {
+  d$data.name = x_label
+  # Strip the tildes added by partial application from the recorded call.
+  d$call = as.call(lapply(call, get_expr))
+  d$cdf = weighted_ecdf(x, weights)(d$x)
+  d
+}
+
+empty_density = function(x, x_label, bw, call) {
+  structure(list(
+    x = numeric(), y = numeric(), bw = bw, n = length(x), call = call,
+    data.name = x_label, has.na = FALSE, cdf = numeric()
+  ), class = c("ggdist_density", "density"))
+}
 
 get_bandwidth = function(x, bandwidth) {
   if (!is.numeric(bandwidth)) {

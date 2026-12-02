@@ -17,7 +17,8 @@ density_bounded(
   adapt = 1,
   na.rm = FALSE,
   ...,
-  range_only = FALSE
+  range_only = FALSE,
+  limits = NULL
 )
 }
 \arguments{
@@ -78,6 +79,10 @@ something around 100 yields nearly identical results.}
 is computed and is returned in the \verb{$x} element of the result, and \code{c(NA, NA)}
 is returned in \verb{$y}. This gives a faster way to determine the range of the output
 than \code{density_XXX(n = 2)}.}
+
+\item{limits}{<length-2 \link{numeric}> Optional limits on the grid where the density is
+evaluated. Observations outside the limits are still used in the estimate.
+Use \code{NA} for an unrestricted endpoint.}
 }
 \value{
 An object of class \code{"density"}, mimicking the output format of
