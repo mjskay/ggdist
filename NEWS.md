@@ -28,6 +28,8 @@ Bug fixes:
   base `{ggplot2}` scales, the default palette for (e.g.) 
   `scale_point_color_continuous()` can be set via 
   `theme(palette.point_color.continuous = ...)`. This also fixes #263.
+* Sample-based slabs now evaluate the density inside the requested `limits`,
+  keeping the full sample for bandwidth selection and density estimation (#259).
 
 
 # ggdist 3.3.3

@@ -73,7 +73,9 @@ compute_limits_sample = function(x, trans, trim, adjust, ..., density = "bounded
 
   # determine limits of data based on the density estimator
   x = trans$transform(x)
-  x_range = range(density(x, n = 2, range_only = TRUE, trim = trim, adjust = adjust, weights = weights)$x)
+  grid = density(x, n = 2, range_only = TRUE, trim = trim, adjust = adjust, weights = weights)$x
+  if (!length(grid)) return(data_frame0(.lower = NA_real_, .upper = NA_real_))
+  x_range = range(grid)
   data_frame0(
     .lower = trans$inverse(x_range[[1]]),
     .upper = trans$inverse(x_range[[2]])
@@ -200,12 +202,20 @@ compute_slab_sample = function(
   if (slab_type == "histogram") density = "histogram"
   density = match_function(density, prefix = "density_")
 
-  # calculate pdf and cdf
-  d = density(
+  # Pass the evaluation window to estimators that accept it. Existing estimators
+  # with explicit argument lists can still supply their own grid.
+  estimator = density
+  grid = range(trans$transform(limits))
+  if (inherits(density, "ggdist_partial_function")) {
+    estimator = environment(density)$f
+    grid = density_grid_limits(grid, rlang::eval_tidy(attr(density, "provided_args")$limits))
+  }
+  grid_args = if ("limits" %in% names(formals(estimator))) list(limits = grid)
+  d = rlang::inject(density(
     x, n = n, adjust = adjust, trim = trim,
     breaks = breaks, align = align, outline_bars = outline_bars,
-    weights = weights
-  )
+    weights = weights, !!!grid_args
+  ))
   slab_df = data_frame0(
     .input = trans$inverse(d$x),
     pdf = d$y,
@@ -216,9 +226,10 @@ compute_slab_sample = function(
   # x values requested from the original `input` if they are outside the
   # range of the slab
   expand = rep_len(expand, 2L)
+  slab_range = if (nrow(slab_df)) range(slab_df$.input) else range(trans$inverse(x))
 
   if (expand[[1]]) {
-    input_below_slab = input[input < min(slab_df$.input) - .Machine$double.eps]
+    input_below_slab = input[input < slab_range[[1]] - .Machine$double.eps]
     if (length(input_below_slab) > 0) {
       slab_df = rbind(data_frame0(
         .input = input_below_slab,
@@ -228,7 +239,7 @@ compute_slab_sample = function(
     }
   }
   if (expand[[2]]) {
-    input_above_slab = input[input > max(slab_df$.input) + .Machine$double.eps]
+    input_above_slab = input[input > slab_range[[2]] + .Machine$double.eps]
     if (length(input_above_slab) > 0) {
       slab_df = rbind(slab_df, data_frame0(
         .input = input_above_slab,
@@ -239,7 +250,7 @@ compute_slab_sample = function(
   }
 
   slab_df[["f"]] = get_slab_function(slab_type, slab_df)
-  slab_df$n = length(x)
+  slab_df$n = rep_len(length(x), nrow(slab_df))
   slab_df
 }
 
