@@ -283,12 +283,42 @@ prior_post_plot +
   )
 ```
 
-`scaled_thickness_shared()` works by scaling values and then tagging them with
+`scale_thickness_shared()` works by scaling values and then tagging them with
 a special `thickness()` datatype. That type carries information about the 
 original scale limits (used to draw subguides), and also tells the slab 
 geometries that they should not do any further normalization. Thus, when you 
 use `scale_thickness_shared()`, the `normalize` parameter on each slab geometry
 is ignored.
+
+### Sharing `thickness` within each panel
+
+When the distributions use the same slab geometry, put their values in one
+distribution column and map a second column to `fill` to distinguish them.
+Use one `stat_slab(normalize = "panels")` layer so that each panel scales both
+distributions by the largest density in that panel.
+
+```{r prior_post_panel_thickness}
+df_faceted = data.frame(
+  parameter = c("Parameter A", "Parameter B"),
+  prior = c(dist_normal(0, 1), dist_gamma(2, 2)),
+  posterior = c(dist_normal(0, 0.25), dist_gamma(1, 1))
+)
+
+df_faceted_long = bind_rows(
+  transmute(df_faceted, parameter, distribution = prior, stage = "Prior"),
+  transmute(df_faceted, parameter, distribution = posterior, stage = "Posterior")
+)
+
+ggplot(df_faceted_long, aes(xdist = distribution, fill = stage)) +
+  stat_slab(normalize = "panels", alpha = 0.6) +
+  facet_wrap(~ parameter, scales = "free_x") +
+  scale_fill_manual(values = c(Prior = "grey60", Posterior = "steelblue")) +
+  labs(fill = NULL)
+```
+
+The posterior density peaks at the same height in both panels. The ratio
+between the prior and posterior heights within a panel represents their
+relative peak densities.
 
 ## Spacing slabs with `height` and `scale`
 
