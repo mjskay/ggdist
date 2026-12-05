@@ -115,6 +115,22 @@ constexpr auto remove_gap(const It x_0, const It x_n, const It y_0, const It y_n
   }
 }
 
+template<typename It>
+struct Slice {
+  It lo;
+  It hi;
+
+  constexpr auto begin() const -> It {
+    return lo;
+  }
+  constexpr auto end() const -> It {
+    return hi;
+  }
+  constexpr auto empty() const -> bool {
+    return lo == hi;
+  }
+};
+
 // reversible sequence helpers ------------------------------------------------------
 
 // These helpers allow us to write the core stratified swarm placement methods in a way that

@@ -8,10 +8,9 @@
 #include <functional>
 #include <iterator>
 #include <map>
-#include <ostream>
 #include <queue>
-#include <set>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -119,107 +118,289 @@ class CompactSwarm {
     friend constexpr auto operator<(const Dot& d1, const Dot& d2) noexcept -> bool {
       return std::tie(d1.x, d1.y) < std::tie(d2.x, d2.y);
     }
+    friend constexpr auto operator>(const Dot& d1, const Dot& d2) noexcept -> bool {
+      return std::tie(d1.x, d1.y) > std::tie(d2.x, d2.y);
+    }
   };
 
   /// Frontier of placed dots on one side of the plot.
   struct Frontier {
    private:
-    using TopDots = std::map<double, Dot>;
+    /// One branch of dots in the frontier in the same x direction and in decreasing y order.
+    using Branch = std::deque<Dot>;
+    using BranchI = typename Branch::iterator;
 
-    /// Dots along the top edge of the frontier ordered by their left edge.
-    TopDots top_dots;
+    /// Direction of iteration.
+    enum Direction : bool {
+      FWD = false,
+      REV = true
+    };
+    constexpr friend auto operator!(const Direction direction) -> Direction {
+      return static_cast<Direction>(!static_cast<bool>(direction));
+    };
+
+    /// A dot in the frontier with no overlapping dots above it.
+    struct Top {
+      Dot dot;
+      /// Branches of dots under this dot to the right and left
+      Branch branch[2];
+
+      Top(const double x, const double y)
+        : dot{x, y} {};
+      auto back(const Direction d) -> Dot& {
+        return branch[d].empty() ? dot : branch[d].back();
+      }
+    };
+
+    /// Dots in the frontier with no overlapping dots above them.
+    using Tops = std::map<double, Top>;
+    using TopI = typename Tops::iterator;
+
+    /// Dots along the top edge of the frontier ordered by their normalized x value.
+    Tops tops;
 
    public:
     class iterator {
      private:
-      typename TopDots::iterator it;
+      bool on_branch = false;
+      TopI topi;
+      BranchI branchi;
 
      public:
       using iterator_category = std::forward_iterator_tag;
       using value_type = Dot;
-      using difference_type = typename TopDots::iterator::difference_type;
+      using difference_type = std::common_type_t<typename TopI::difference_type, typename BranchI::difference_type>;
       using pointer = Dot*;
       using reference = Dot&;
 
       iterator() = default;
-      iterator(const typename TopDots::iterator it)
-        : it(it) {}
+      iterator(const bool on_branch, const TopI topi, const BranchI branchi)
+        : on_branch{on_branch}, topi{topi}, branchi{branchi} {};
 
-      reference operator*() const {
-        return it->second;
+      explicit operator TopI() const {
+        return topi;
       }
-      pointer operator->() const {
-        return &it->second;
+      explicit operator BranchI() const {
+        return branchi;
       }
-      iterator& operator++() {
-        ++it;
+      auto at_top() const -> bool {
+        return !on_branch;
+      }
+      auto operator*() const -> reference {
+        return on_branch ? *branchi : topi->second.dot;
+      }
+      auto operator->() const -> pointer {
+        return &*(*this);
+      }
+      auto operator++() -> iterator& {
+        if (on_branch) {
+          ++branchi;
+        } else {
+          on_branch = true;
+        }
         return *this;
       }
-      iterator operator++(int) {
+      auto operator++(int) -> iterator {
         iterator tmp = *this;
         ++(*this);
         return tmp;
       }
-      friend bool operator==(const iterator& x, const iterator& y) {
-        return x.it == y.it;
+      friend auto operator==(const iterator& x, const iterator& y) -> bool {
+        return std::tie(x.on_branch, x.topi, x.branchi) == std::tie(y.on_branch, y.topi, y.branchi);
       }
-      friend bool operator!=(const iterator& a, const iterator& b) {
-        return !(a == b);
+      friend auto operator!=(const iterator& x, const iterator& y) -> bool {
+        return !(x == y);
       }
     };
 
+    auto begin(const TopI topi, const Direction d) -> iterator {
+      return {false, topi, topi->second.branch[d].begin()};
+    }
+
+    const BranchI end_branchi = Branch{}.end();
+
+    auto end(const TopI topi, const Direction d) -> iterator {
+      if (topi == tops.end()) {
+        return {true, topi, end_branchi};
+      } else {
+        return {true, topi, topi->second.branch[d].end()};
+      }
+    }
+    auto end(const Direction d) -> iterator {
+      return end(tops.end(), d);
+    }
+
+    auto upper_bound(const TopI topi, const Direction d, const double x) -> iterator {
+      if (topi == tops.end()) return end(topi, d);
+
+      auto& branch = topi->second.branch[d];
+      switch (d) {
+        case FWD:
+          return {
+            topi->first <= x,
+            topi,
+            std::upper_bound(branch.begin(), branch.end(), Dot{x, INF})
+          };
+        case REV:
+          return {
+            topi->first >= x,
+            topi,
+            std::upper_bound(branch.begin(), branch.end(), Dot{x, -INF}, std::greater{})
+          };
+      }
+    }
+    auto upper_bound(const TopI topi, const Direction d, const double x, const double distance) -> iterator {
+      return upper_bound(topi, d, x + (d == FWD ? distance : -distance));
+    }
+
     /// Add a dot to the frontier.
-    /// Adds the interval `[x - 0.5, x + 0.5)` to the frontier containing the dot `{x, y}`.
+    /// Adds the dot `{x, y}` to the frontier.
     /// @param x normalized x position of dot to add to the frontier
     /// @param y normalized y position of dot to add to the frontier
     void insert(const double x, const double y) {
-      // Rcpp::Rcout << "INSERT [" << x - 0.5 << "\t" << x << "\t" << x + 0.5 << ") = \t" << y << std::endl;
-      const auto lo = x - 0.5;
-      const auto hi = x + 0.5;
-      auto [it, _] = top_dots.insert_or_assign(lo, Dot{x, y});
+      if (tops.empty()) {
+        tops.emplace(x, Top{x, y});
+        return;
+      }
 
-      // remove prior dot if needed
-      if (it != top_dots.begin()) {
-        auto it_m1 = std::prev(it);
-        if (it_m1 != top_dots.begin()) {
-          auto it_m2 = std::prev(it_m1);
-          if (it_m2->second.y > it_m1->second.y && x - it_m2->second.x <= std::sqrt(3)) {
-            it = top_dots.erase(it_m1);
+      const auto topis = tops_intersecting(x);
+
+      // check to see if we landed exactly on this x, because we can replace it and exit quickly
+      if (topis[FWD] != tops.end() && topis[FWD]->first == x) {
+        topis[FWD]->second.dot.y = std::max(topis[FWD]->second.dot.y, y);
+        return;
+      }
+
+      // if y is negative we are inserting a non-top value from the other side, so we first need
+      // to check if it should be on a branch instead of being a new top
+      if (y < 0.0) {
+        if (topis[FWD] != tops.end() && topis[REV] != tops.end()) {
+          const auto& next = topis[FWD]->second.back(REV);
+          const auto& prev = topis[REV]->second.back(FWD);
+          if (prev.x < x && x < next.x && prev.y > y && next.y > y) {
+            topis[REV]->second.branch[FWD].emplace_back(x, y);
           }
+          return;
+        } else if (topis[FWD] != tops.end()) {
+          const auto& next = topis[FWD]->second.back(REV);
+          if (next.x > x && next.y > y) {
+            topis[FWD]->second.branch[REV].emplace_back(x, y);
+          }
+          return;
+        } else if (topis[REV] != tops.end()) {
+          const auto& prev = topis[REV]->second.back(FWD);
+          if (prev.x < x && prev.y > y) {
+            topis[REV]->second.branch[FWD].emplace_back(x, y);
+          }
+          return;
         }
       }
 
-      // remove dots the new dot covers
-      auto old_dot = it->second;
-      for (++it; it != top_dots.end() && it->first < hi; it = top_dots.erase(it)) {
-        // Rcpp::Rcout << "REMOVE [" << it->first << "\t" << it->second.x << "\t\t)" << std::endl;
-        old_dot = it->second;
+      // insert the new dot along the top of the frontier
+      auto& top = tops.emplace_hint(topis[FWD], x, Top{x, y})->second;
+
+      // grab whole branches from neighboring top dots if possible (since this is fast)
+      double branch_ys[2] = {-INF, -INF};
+      for (const auto d : {FWD, REV}) {
+        if (topis[d] == tops.end()) continue;
+        if (std::abs(topis[d]->first - x) > 1.0) continue;
+
+        auto& top_d = topis[d]->second;
+
+        // steal the portion of the branch going the same way
+        //  top                                         top
+        //   x                                           x
+        //                                                ╲
+        //     x top_d                                     o top.branch[d].begin()
+        //      ╲                                           ╲
+        //       o top_d.branch[d].begin() ==============>   o
+        //        ╲                                           ╲
+        //         o                         ==============>   o
+        //          ╲                                           ╲
+        //          ( ) top_d.branch[d].end()  ==============>  ( ) top.branch[d].end()
+        std::swap(top.branch[d], top_d.branch[d]);
+        top.branch[d].push_front(top_d.dot);
+
+        branch_ys[d] = top_d.dot.y;
       }
 
-      if (old_dot.x <= x) return;
-      if (it != top_dots.end()) {
-        if (it->first <= hi) return;
-        if (it->second.y > old_dot.y && it->first - hi <= std::sqrt(3.0) / 2.0) return;
+      // grab branches going in the opposite direction (under the new dot) only if they are higher
+      // than the branch we already took (or we didn't take a branch yet)
+      // TODO: maybe don't need this?
+      for (const auto d : {FWD, REV}) {
+        if (topis[d] == tops.end()) continue;
+
+        auto& top_d = topis[d]->second;
+        const auto branchi_notd_0 = BranchI{upper_bound(topis[d], !d, x)};
+        const auto branchi_notd_n = top_d.branch[!d].end();
+
+        if (branchi_notd_0 == branchi_notd_n) continue;
+        if (branchi_notd_0->y <= branch_ys[!d]) continue;
+
+        // steal the portion of the branch going the other way
+        //       top
+        //        x
+        //
+        //          x top_d
+        //         ╱                                         top
+        //        o top_d.branch[!d].begin()                  x
+        //       ╱                                           ╱
+        //      o branchi_notd_0   =====================>   o top.branch[!d].begin()
+        //     ╱ (first on other side of x)                ╱
+        //    o                  =====================>   o
+        //   ╱                                           ╱
+        // ( ) branchi_notd_n  =====================>  ( ) top.branch[!d].end()
+        top.branch[!d].clear();
+        top.branch[!d].insert(
+          top.branch[!d].end(),
+          std::make_move_iterator(branchi_notd_0),
+          std::make_move_iterator(branchi_notd_n)
+        );
+        top_d.branch[!d].erase(branchi_notd_0, branchi_notd_n);
       }
-      // the last old dot we removed has its right edge beyond the right edge of the new dot, and
-      // there is a gap until the next dot.
-      // Rcpp::Rcout << "    -> [" << hi << "\t" << old_dot.x << "\t\t)" << std::endl;
-      top_dots.insert(it, {hi, old_dot});
+
+      // remove tops that are now underneath this new top
+      for (const auto d : {FWD, REV}) {
+        if (topis[d] == tops.end()) continue;
+        if (std::abs(topis[d]->first - x) > 1.0) continue;
+
+        tops.erase(topis[d]);
+      }
     }
 
-    /// Find the first dot in the frontier intersecting this dot
-    auto first_intersecting(const double x) -> iterator {
-      auto it = iterator{top_dots.upper_bound(x - 1.5)};
-      while (it != end() && it->x <= x - 1.0) ++it;
-      if (it != end() && it->x >= x + 1.0) it = end();
-      return it;
+    /// Find all tops in the frontier that might intersect (or have children that intersect) `x`
+    auto tops_intersecting(const double x) -> std::array<TopI, 2> {
+      auto topis = std::array<TopI, 2>{{tops.lower_bound(x), tops.end()}};
+
+      if (tops.empty()) return topis;
+      if (topis[FWD] != tops.end() && topis[FWD]->first == x) return topis;
+      if (topis[FWD] != tops.begin()) topis[REV] = std::prev(topis[FWD]);
+
+      return topis;
     }
 
-    auto begin() -> iterator {
-      return top_dots.begin();
-    }
-    auto end() -> iterator {
-      return top_dots.end();
+    /// Find all slices in the frontier that might intersect with `x`
+    auto slices_intersecting(const double x) -> std::array<Slice<iterator>, 2> {
+      auto slices = std::array<Slice<iterator>, 2>{{
+        {end(REV), end(REV)},
+        {end(FWD), end(FWD)}
+      }};
+
+      auto topis = tops_intersecting(x);
+
+      // if we landed exactly on the requested x, we don't need to search more
+      if (topis[FWD] != tops.end() && topis[FWD]->first == x) {
+        const auto it = begin(topis[FWD], FWD);
+        slices[FWD] = {it, std::next(it)};
+        return slices;
+      }
+
+      for (const auto d : {FWD, REV}) {
+        if (topis[d] == tops.end()) continue;
+        slices[d] = {upper_bound(topis[d], !d, x, -1.0), end(topis[d], !d)};
+      }
+
+      return slices;
     }
   };
 
@@ -334,15 +515,15 @@ class CompactSwarm {
   auto min_dot_y(const double x, const Side s) -> double {
     auto y = 0.0;
 
-    for (
-      auto existing_dot = frontier[s].first_intersecting(x);
-      existing_dot != frontier[s].end();
-    ) {
-      const auto x_distance = std::abs(x - existing_dot->x);
-      if (x_distance >= 1.0) break;  // all further dots must be out of range
+    for (const auto& intersection : frontier[s].slices_intersecting(x)) {
+      for (const auto& existing_dot : intersection) {
+        const auto x_distance = std::abs(x - existing_dot.x);
+        if (x_distance >= 1.0) break;  // all further dots must be out of range
 
-      y = std::max(y, std::sqrt(1.0 - sq(x_distance)) + existing_dot->y);
-      ++existing_dot;
+        const auto new_y = std::sqrt(1.0 - sq(x_distance)) + existing_dot.y;
+        if (new_y > y) y = new_y;
+        if (new_y < y - 1.0) break;    // all further dots must be too low
+      }
     }
 
     // We round y values to the relative epsilon of the nearest whole row height to improve layout
