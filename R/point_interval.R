@@ -194,14 +194,18 @@ point_interval.default = function(
     }
   }
 
-  if (length(col_exprs) == 1 && .simple_names) {
+  simple_names = length(col_exprs) == 1 && .simple_names
+  for (i in seq_along(col_exprs)) {
+    col_name = names(col_exprs)[[i]]
+    draws = eval_tidy(col_exprs[[i]], data)
+    # Assigning an unchanged column would still rebuild dplyr's groups.
+    if (!rlang::is_reference(draws, data[[col_name]])) data[[col_name]] = draws
+  }
+
+  if (simple_names) {
     # only one column provided => summarise that column and use ".lower" and ".upper" as
     # the generated column names for consistency with tidy() in broom
-    col_expr = col_exprs[[1]]
     col_name = names(col_exprs)
-
-    # evaluate the expression that will result in the draws we want to summarise
-    data[[col_name]] = eval_tidy(col_expr, data)
 
     # if the value we are going to summarise is not already a list column, make it into a list column
     # (making it a list column first is faster than anything else I've tried)
@@ -268,10 +272,6 @@ point_interval.default = function(
       as_tibble(data)
     })
   } else {
-    for (i in seq_along(col_exprs)) {
-      data[[names(col_exprs)[[i]]]] = eval_tidy(col_exprs[[i]], data)
-    }
-
     # if the values we are going to summarise are not already list columns, make them into list columns
     # (making them list columns first is faster than anything else I've tried)
     # this also ensures that rvars and distributional objects are supported (as those act as lists)

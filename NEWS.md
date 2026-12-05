@@ -9,6 +9,8 @@ Minor changes:
 
 Internal changes:
 
+* Reduce memory use when computing point and interval summaries for grouped data
+  (#268; thanks @lukaseamus).
 * Ensure duplicate points in paths are removed before drawing (e.g. when slabs
   are split up). This does not change the appearance of output but should 
   (hopefully) make snapshot testing across different graphical devices / 

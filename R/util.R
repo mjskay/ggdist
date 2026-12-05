@@ -161,6 +161,26 @@ rename_cols = function(data, new_names) {
 #' @noRd
 make_list_cols = function(data, list_cols) {
   group_cols = group_vars_(data)
+
+  if (length(group_cols) > 0L && inherits(data, "grouped_df")) {
+    # Restore the usual grouping order on the keys without splitting all draws
+    # or slicing columns that are not part of the summary.
+    groups = dplyr::group_data(data)
+    groups = groups[lengths(groups[[ncol(groups)]]) > 0L, , drop = FALSE]
+    draws = as.list(data)[list_cols]
+    keys = as.list(data)[group_cols]
+    return(ddply_(groups, group_cols, function(d) {
+      row_groups = d[[ncol(d)]]
+      rows = row_groups[[1]]
+      if (length(row_groups) > 1L) rows = unlist(row_groups, use.names = FALSE)
+      if (is.unsorted(rows)) rows = sort(rows)
+      new_data_frame(c(
+        lapply(keys, vctrs::vec_slice, rows[[1]]),
+        lapply(draws, function(x) list(vctrs::vec_slice(x, rows)))
+      ))
+    }))
+  }
+
   ddply_(data, group_cols, function(d) {
     new_data_frame(c(
       d[1, group_cols, drop = FALSE],

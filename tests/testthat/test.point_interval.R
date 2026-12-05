@@ -204,6 +204,46 @@ test_that("mean_qi correctly identifies the desired columns when ... is empty", 
   expect_equal(mean_qi(testdf, .x, y), mean_qi(testdf))
 })
 
+test_that("point_interval preserves grouped draw order and dependent expressions", {
+  draws = tibble(
+    g = factor(c("first", NA, "second", "first"), levels = c("second", "first", "unused")),
+    h = c(1, 1, 1, 1),
+    x = c(2, 4, 6, 8),
+    unused = seq_len(4)
+  ) %>%
+    group_by(g, h, .drop = FALSE)
+  widths = c(.5, .8)
+  result = median_qi(draws, x = -x, y = 2 * x, .width = widths)
+
+  expect_identical(as.character(result$g), rep(c("second", "first", NA_character_), 2))
+  expect_identical(result$.width, rep(widths, each = 3))
+  expect_identical(result$x, rep(c(-6, -5, -4), 2))
+  expect_identical(result$y, 2 * result$x)
+  expect_identical(result$y.lower, 2 * result$x.lower)
+  expect_identical(result$y.upper, 2 * result$x.upper)
+  expect_false("unused" %in% names(result))
+})
+
+test_that("point_interval uses input order within groups", {
+  draws = tibble(g = c("a", "a", "b", "b"), x = 1:4)
+  groups = group_data(group_by(draws, g))
+  groups$.rows = vctrs::list_of(2:1, 4:3)
+  draws = new_grouped_df(draws, groups)
+
+  first_draw = function(x, na.rm = FALSE) x[[1]]
+  result = point_interval(draws, x, .point = first_draw)
+
+  expect_identical(result$x, c(1L, 3L))
+})
+
+test_that("point_interval treats draws without grouping columns as one group", {
+  draws = tibble(x = 1:4)
+  groups = tibble(".rows" := list(c(1L, 1L), c(1L, 4L)))
+  draws = new_grouped_df(draws, groups)
+
+  expect_identical(median_qi(draws, x)$x, 2.5)
+})
+
 test_that("multiple-response intervals work", {
   set.seed(1234)
   dd = tibble(
