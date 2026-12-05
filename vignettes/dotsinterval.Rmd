@@ -220,6 +220,22 @@ tibble(dist = dist_normal(4, 1.2)) %>%
 
 All `dotsinterval` geoms can be plotted horizontally or vertically. Depending on how aesthetics are mapped, they will attempt to automatically determine the orientation; if this does not produce the correct result, the orientation can be overridden by setting `orientation = "horizontal"` or `orientation = "vertical"`.
 
+### Dotplots with two numeric position mappings
+
+When both `x` and `y` are numeric, automatic orientation can bin the `y` values. Set `orientation = "horizontal"` to bin the scores on the `x` axis and stack dots at each dose.
+
+```{r numeric_orientation}
+scores = data.frame(
+  score = c(1, 2, 2, 3, 2, 3, 3, 4),
+  dose = rep(c(1, 2), each = 4)
+)
+
+ggplot(scores, aes(x = score, y = dose)) +
+  stat_dots(orientation = "horizontal")
+```
+
+Mapping `y = factor(dose)` also identifies dose as the grouping axis and gives it a discrete scale. Mapping `group = dose` identifies the groups while keeping the numeric dose scale.
+
 
 ## Controlling dot layout
 
