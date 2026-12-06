@@ -270,6 +270,27 @@ inline auto advance_to_at_least(C& container, It it, V&& min_value, Comp&& comp 
   }
 }
 
+/// Move a range and erase it from the source container
+template<typename C, typename It>
+auto move_and_erase(C& source, It& lo, It& hi) -> C {
+  if (lo == hi) return {};
+  if constexpr (is_reverse_iterator_v<It>) {
+    auto dest = C(
+      std::make_move_iterator(hi.base()),
+      std::make_move_iterator(lo.base())
+    );
+    source.erase(hi.base(), lo.base());
+    return dest;
+  } else {
+    auto dest = C(
+      std::make_move_iterator(lo),
+      std::make_move_iterator(hi)
+    );
+    source.erase(lo, hi);
+    return dest;
+  }
+}
+
 // dotplot side ------------------------------------------------
 
 /// One side of a dotplot.

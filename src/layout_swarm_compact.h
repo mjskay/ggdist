@@ -127,8 +127,8 @@ class CompactSwarm {
   struct Frontier {
    private:
     /// One branch of dots in the frontier in the same x direction and in decreasing y order.
-    using Branch = std::deque<Dot>;
-    using BranchI = typename Branch::iterator;
+    using Branch = std::vector<Dot>;
+    using BranchI = typename std::vector<Dot>::reverse_iterator;
 
     /// Direction of iteration.
     enum Direction : bool {
@@ -144,10 +144,6 @@ class CompactSwarm {
       Dot dot;
       /// Branches of dots under this dot to the right and left
       Branch branch[2];
-
-      auto back(const Direction d) -> Dot& {
-        return branch[d].empty() ? dot : branch[d].back();
-      }
     };
 
     /// Dots in the frontier with no overlapping dots above them.
@@ -213,22 +209,42 @@ class CompactSwarm {
 
     template<Direction d>
     auto begin(const TopI topi) -> iterator {
-      return {false, topi, topi->second.branch[d].begin()};
+      return {false, topi, topi->second.branch[d].rbegin()};
     }
-
-    const BranchI end_branchi = Branch{}.end();
 
     template<Direction d>
     auto end(const TopI topi) -> iterator {
       if (topi == tops.end()) {
-        return {true, topi, end_branchi};
+        return {true, topi, {}};
       } else {
-        return {true, topi, topi->second.branch[d].end()};
+        return {true, topi, topi->second.branch[d].rend()};
       }
     }
     template<Direction d>
     auto end() -> iterator {
       return end<d>(tops.end());
+    }
+
+    template<Direction d>
+    auto back(const TopI topi) -> Dot& {
+      auto& branch = topi->second.branch[d];
+      if (branch.empty()) {
+        return topi->second.dot;
+      } else {
+        return branch.front();
+      }
+    }
+
+    template<Direction d, typename... Args>
+    auto emplace_back(const TopI topi, Args&&... args) {
+      auto& branch = topi->second.branch[d];
+      branch.emplace(branch.begin(), std::forward<Args>(args)...);
+    }
+
+    template<Direction d, typename... Args>
+    auto push_front(const TopI topi, Args&&... args) {
+      auto& branch = topi->second.branch[d];
+      branch.push_back(std::forward<Args>(args)...);
     }
 
     template<Direction d>
@@ -240,13 +256,13 @@ class CompactSwarm {
         return {
           topi->first <= x,
           topi,
-          std::upper_bound(branch.begin(), branch.end(), Dot{x, INF})
+          std::upper_bound(branch.rbegin(), branch.rend(), Dot{x, INF})
         };
       } else {
         return {
           topi->first >= x,
           topi,
-          std::upper_bound(branch.begin(), branch.end(), Dot{x, -INF}, std::greater{})
+          std::upper_bound(branch.rbegin(), branch.rend(), Dot{x, -INF}, std::greater{})
         };
       }
     }
@@ -256,47 +272,40 @@ class CompactSwarm {
       if (topis[d] == tops.end()) {
         return {};
       } else if (std::abs(topis[d]->first - x) < 1.0) {
-        // steal the portion of the branch going the same way
-        //  top                                         top
-        //   x                                           x
-        //                                                ╲
-        //     x top_d                                     o top.branch[d].begin()
-        //      ╲                                           ╲
-        //       o top_d.branch[d].begin() ==============>   o
-        //        ╲                                           ╲
-        //         o                         ==============>   o
-        //          ╲                                           ╲
-        //          ( ) top_d.branch[d].end()  ==============>  ( ) top.branch[d].end()
+        // steal a top + a whole branch on the same side
+        //   top                                         top
+        //    x                         -------------->   x
+        //    .                                            ╲
+        //    . ● top_d                   -------------->   ○ top.branch[d].begin()
+        //    .  ╲                                           ╲
+        //    .   ○ top_d.branch[d].begin() -------------->   ○
+        //    .    ╲                                           ╲
+        //    .     ○                         -------------->   ○
+        //    .      ╲                                           ╲
+        //    .      ( ) top_d.branch[d].end()  -------------->  ( ) top.branch[d].end()
         auto& top_d = topis[d]->second;
-        top_d.branch[d].push_front(top_d.dot);
+        push_front<d>(topis[d], top_d.dot);
         return std::exchange(top_d.branch[d], {});
       } else if (topis[!d] == tops.end()) {
         return {};
       } else {
-        // steal the portion of the branch going the other way
-        //       top
-        //        x
-        //
-        //          x top_notd
-        //         ╱                                         top
-        //        o top_notd.branch[d].begin()                x
-        //       ╱                                           ╱
-        //      o old_branchi_0    =====================>   o top.branch[d].begin()
-        //     ╱ (first on other side of x)                ╱
-        //    o                  =====================>   o
-        //   ╱                                           ╱
-        // ( ) old_branchi_n   =====================>  ( ) top.branch[d].end()
+        // steal the portion of the branch from a top on the opposite side
+        //   top
+        //    x            --------------------╮
+        //    .                                ╎
+        //  ● t̶o̶p̶_̶n̶o̶t̶d                         ╎
+        //   ╲.                                ╎         top
+        //    ○ ̶t̶o̶p̶_̶n̶o̶t̶d̶.̶b̶r̶a̶n̶c̶h̶[̶d̶]̶.̶b̶e̶g̶i̶n̶(̶)     ╰------>   x
+        //    .╲                                           ╲
+        //    . ○ old_branchi_lo   --------------------->   ○ top.branch[d].begin()
+        //    .  ╲ (first on other side of x)                ╲
+        //    .   ○                  --------------------->   ○
+        //    .    ╲                                           ╲
+        //    .    ( ) old_branchi_hi  --------------------->  ( ) top.branch[d].end()
         auto& top_notd = topis[!d]->second;
-        const auto old_branchi_0 = BranchI{upper_bound<d>(topis[!d], x)};
-        const auto old_branchi_n = top_notd.branch[d].end();
-        if (old_branchi_0 == old_branchi_n) return {};
-
-        auto branch_d = Branch(
-          std::make_move_iterator(old_branchi_0),
-          std::make_move_iterator(old_branchi_n)
-        );
-        top_notd.branch[d].erase(old_branchi_0, old_branchi_n);
-        return branch_d;
+        const auto old_branchi_lo = BranchI{upper_bound<d>(topis[!d], x)};
+        const auto old_branchi_hi = BranchI{end<d>(topis[!d])};
+        return move_and_erase(top_notd.branch[d], old_branchi_lo, old_branchi_hi);
       }
     }
 
@@ -322,22 +331,22 @@ class CompactSwarm {
       // to check if it should be on a branch instead of being a new top
       if (y < 0.0) {
         if (topis[FWD] != tops.end() && topis[REV] != tops.end()) {
-          const auto& next = topis[FWD]->second.back(REV);
-          const auto& prev = topis[REV]->second.back(FWD);
+          const auto& next = back<REV>(topis[FWD]);
+          const auto& prev = back<FWD>(topis[REV]);
           if (prev.x < x && x < next.x && prev.y > y && next.y > y) {
-            topis[REV]->second.branch[FWD].emplace_back(x, y);
+            emplace_back<FWD>(topis[REV], x, y);
           }
           return;
         } else if (topis[FWD] != tops.end()) {
-          const auto& next = topis[FWD]->second.back(REV);
+          const auto& next = back<REV>(topis[FWD]);
           if (next.x > x && next.y > y) {
-            topis[FWD]->second.branch[REV].emplace_back(x, y);
+            emplace_back<REV>(topis[FWD], x, y);
           }
           return;
         } else if (topis[REV] != tops.end()) {
-          const auto& prev = topis[REV]->second.back(FWD);
+          const auto& prev = back<FWD>(topis[REV]);
           if (prev.x < x && prev.y > y) {
-            topis[REV]->second.branch[FWD].emplace_back(x, y);
+            emplace_back<FWD>(topis[REV], x, y);
           }
           return;
         }
@@ -350,16 +359,15 @@ class CompactSwarm {
 
       // remove tops that are now underneath this new top
       for (const auto d : {FWD, REV}) {
-        if (topis[d] == tops.end()) continue;
-        if (std::abs(topis[d]->first - x) >= 1.0) continue;
-
-        tops.erase(topis[d]);
+        if (topis[d] != tops.end() && std::abs(topis[d]->first - x) < 1.0) {
+          tops.erase(topis[d]);
+        }
       }
     }
 
     /// Find all tops in the frontier that might intersect (or have children that intersect) `x`
     auto tops_intersecting(const double x) -> std::array<TopI, 2> {
-      auto topis = std::array<TopI, 2>{{tops.lower_bound(x), tops.end()}};
+      auto topis = std::array{tops.lower_bound(x), tops.end()};
 
       if (tops.empty()) return topis;
       if (topis[FWD] != tops.end() && topis[FWD]->first == x) return topis;
@@ -370,13 +378,13 @@ class CompactSwarm {
 
     /// Find all slices in the frontier that might intersect with `x`
     auto slices_intersecting(const double x) -> std::array<Slice<iterator>, 2> {
-      auto topis = tops_intersecting(x);
+      const auto topis = tops_intersecting(x);
       if (topis[FWD] != tops.end() && topis[FWD]->first == x) {
         // if we landed exactly on the requested x, we don't need to search
         const auto it = begin<FWD>(topis[FWD]);
         return {{
           {it, std::next(it)},
-          {end<REV>(), end<REV>()}
+          {{}, {}}
         }};
       } else {
         return {{
