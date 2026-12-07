@@ -31,15 +31,6 @@ class StratifiedSwarm {
   static constexpr double eps = relative_eps(1.0);
 
   // TYPES ---------------------------------------------------------------------------------------
-  /// Direction of iteration when placing dots in a row.
-  enum Direction : bool {
-    FWD = false,
-    REV = true
-  };
-  constexpr friend auto operator!(const Direction direction) -> Direction {
-    return static_cast<Direction>(!static_cast<bool>(direction));
-  };
-
   /// A single row of placed dots
   using Row = std::set<double>;
   /// Rows of placed dots

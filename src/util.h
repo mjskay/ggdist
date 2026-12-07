@@ -6,6 +6,7 @@
 #include <iterator>
 #include <limits>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 // constants --------------------------------------------------------------------------
@@ -270,26 +271,36 @@ inline auto advance_to_at_least(C& container, It it, V&& min_value, Comp&& comp 
   }
 }
 
-/// Move a range and erase it from the source container
+/// Split a container before a location, returning the first half and leaving the second half.
+/// Splits `source`, returning the lower half, `[source.begin(), loc)`, by RVO and leaving
+/// `[loc, source.end())` in `source`. The newly returned container is actually the old container
+/// with `[hi, source.end())` removed (since this is efficient on vectors of trivially destructable
+/// objects) and the source container is swapped with a new container that has `[hi, source.end())`
+/// copied into it.
 template<typename C, typename It>
-auto move_and_erase(C& source, It& lo, It& hi) -> C {
-  if (lo == hi) return {};
-  if constexpr (is_reverse_iterator_v<It>) {
-    auto dest = C(
-      std::make_move_iterator(hi.base()),
-      std::make_move_iterator(lo.base())
-    );
-    source.erase(hi.base(), lo.base());
-    return dest;
-  } else {
-    auto dest = C(
-      std::make_move_iterator(lo),
-      std::make_move_iterator(hi)
-    );
-    source.erase(lo, hi);
-    return dest;
-  }
+auto split_before(C& source, const It hi) -> C {
+  const It end = source.end();
+  auto dest = std::exchange(source, C(std::make_move_iterator(hi), std::make_move_iterator(end)));
+  dest.erase(hi, end);
+  return dest;
 }
+
+// iteration direction -----------------------------------------
+
+/// Direction of iteration.
+enum Direction : bool {
+  FWD = false,
+  REV = true
+};
+constexpr auto operator!(const Direction direction) -> Direction {
+  return static_cast<Direction>(!static_cast<bool>(direction));
+};
+
+template<Direction d, typename T = double>
+inline constexpr auto less_ = std::conditional_t<d == FWD, std::less<T>, std::greater<T>>{};
+
+template<Direction d, typename T = double>
+inline constexpr auto greater_ = std::conditional_t<d == FWD, std::greater<T>, std::less<T>>{};
 
 // dotplot side ------------------------------------------------
 
@@ -303,9 +314,6 @@ auto move_and_erase(C& source, It& lo, It& hi) -> C {
 struct Side {
   bool bottom = false;
 
-  constexpr Side(const bool bottom)
-    : bottom{bottom} {};
-
   /// Convert signed side to a Side.
   /// signed_side | Side::from_sign(signed_side) |
   /// ------------| ---------------------------- |
@@ -316,7 +324,7 @@ struct Side {
   /// "top" because Side only ever represents a single side.
   template<typename Numeric>
   static constexpr auto from_signed(const Numeric sign) noexcept(noexcept(sign <= -1)) -> Side {
-    return sign <= -1;
+    return {sign <= -1};
   }
 
   constexpr operator bool() const noexcept {
@@ -332,15 +340,15 @@ struct Side {
   }
 
   /// The opposite side.
-  constexpr friend auto operator!(const Side side) noexcept -> Side {
-    return !side.bottom;
+  friend constexpr auto operator!(const Side side) noexcept -> Side {
+    return {!side.bottom};
   };
 
   /// Comparison of sides.
   /// Side is weakly ordered (`x < y` is always `false`) so that Sides do not affect comparisons
   /// (e.g. in tuples), which ensures that when placing dots on both sides, two dots with the same
   /// placement `y` height on opposite sides are considered to have equivalent height.
-  constexpr friend auto operator<(const Side x, const Side y) noexcept -> bool {
+  friend constexpr auto operator<(const Side x, const Side y) noexcept -> bool {
     return false;
   };
 };
