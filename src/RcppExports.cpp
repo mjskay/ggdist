@@ -61,12 +61,23 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// iterative_nudge_
+SEXP iterative_nudge_(const Rcpp::NumericVector xs);
+RcppExport SEXP _ggdist_iterative_nudge_(SEXP xsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector >::type xs(xsSEXP);
+    rcpp_result_gen = Rcpp::wrap(iterative_nudge_(xs));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_ggdist_wilkinson_bin_to_right_", (DL_FUNC) &_ggdist_wilkinson_bin_to_right_, 2},
     {"_ggdist_compact_swarm_", (DL_FUNC) &_ggdist_compact_swarm_, 5},
     {"_ggdist_stratified_swarm_", (DL_FUNC) &_ggdist_stratified_swarm_, 5},
     {"_ggdist_recenter_swarm_clusters_", (DL_FUNC) &_ggdist_recenter_swarm_clusters_, 3},
+    {"_ggdist_iterative_nudge_", (DL_FUNC) &_ggdist_iterative_nudge_, 1},
     {NULL, NULL, 0}
 };
 

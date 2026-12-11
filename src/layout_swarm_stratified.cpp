@@ -74,3 +74,59 @@ SEXP recenter_swarm_clusters_(
   }
   return y_out;
 }
+
+struct Bin {
+  double x;
+  std::ptrdiff_t n;
+  double weight;
+  double halfwidth;
+  std::ptrdiff_t step[2];
+};
+
+// [[Rcpp::export(rng = false)]]
+SEXP iterative_nudge_(const Rcpp::NumericVector xs) {
+  auto bins = std::vector<Bin>{};
+  bins.reserve(xs.size());
+  for (const auto x : xs) bins.emplace_back(Bin{x, 1_z, 1.0, 0.5, {1_z, 1_z}});
+
+  for (auto cur = bins.begin(); cur != bins.end();) {
+    auto next = cur + cur->step[FWD];
+    if (next == bins.end()) break;
+
+    if (cur->x + cur->halfwidth + next->halfwidth > next->x) {
+      const auto old_lower = cur->x - cur->halfwidth;
+      const auto new_weight = cur->weight + next->weight;
+      cur->x = cur->x * (cur->weight / new_weight) + next->x * (next->weight / new_weight);
+      cur->n += next->n;
+      cur->weight = new_weight;
+      cur->halfwidth += next->halfwidth;
+      cur->step[FWD] += next->step[FWD];
+      if (cur != bins.begin() && cur->x - cur->halfwidth < old_lower) {
+        cur -= cur->step[REV];
+      }
+    } else {
+      next->step[REV] = cur->step[FWD];
+      cur = next;
+    }
+  }
+
+  auto xouts = Rcpp::NumericVector(xs.size());
+  auto xout = xouts.begin();
+  for (auto cur = bins.begin(); cur != bins.end(); cur += cur->step[FWD]) {
+    const auto x_0 = cur->x - cur->halfwidth * (cur->n - 1_z) / cur->n;
+    const auto width = cur->halfwidth * 2.0 / cur->n;
+    for (auto i = 0_z; i < cur->n; ++i) {
+      *xout = x_0 + width * i;
+      ++xout;
+    }
+  }
+
+  return xouts;
+}
+
+
+//       0     1     2     3
+//     __ __ __ __x__ __ __ __
+
+//       0     1     2     3     4
+//        __ __ __ __x__ __ __ __
