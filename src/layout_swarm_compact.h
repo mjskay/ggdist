@@ -151,41 +151,36 @@ class CompactSwarm {
     /// `x`, then the new branch is taken from that top. Otherwise, we take a portion of the branch
     /// in direction `d` from the first top on the opposite side of `x`.
     ///
-    /// May modify `topis[d]->second.branch[d]` or `topis[!d]->second.branch[d]`.
+    /// May modify `atop[d]->branch[d]` or `atop[!d]->branch[d]`.
     /// @tparam d direction of the new branch
-    /// @param topis tops adjacent to `x` (result of `adjacent_tops(x)`).
+    /// @param atop tops adjacent to `x` (see `adjacent_tops(x)`).
     /// @param x normalized x position of dot being added to the frontier
     /// @returns the value of `.branch[d]` for a new top inserted at `x`.
     template<Direction d>
-    Branch steal_branch(const std::array<TopIt, 2>& topis, const double x) {
-      if (topis[d] == tops.end()) {
-        return {};
-      } else if (std::abs(topis[d]->first - x) < 1.0) {
+    Branch steal_branch(const std::array<Top*, 2>& atop, const double x) {
+      if (atop[d] && std::abs(atop[d]->dot.x - x) < 1.0) {
         // steal the top + a whole branch on the same side of x
         //                                                 top (new)
         //      x  ------------------------------------->  [x]
         //      .                                           ╚═╗
-        //      .[■] next_top ----------------------------> .(○) top.branch[d].end() - 1
+        //      .[■] atop[d] -----------------------------> .(○) top.branch[d].end() - 1
         //      . ╚═╗                                       .  ╲
-        //      .  (○) next_top.branch[d].end() - 1 -------->   ○
+        //      .  (○) atop[d]->branch[d].end() - 1 -------->   ○
         //      .    ╲                                      .    ╲
         //      .     ○  ------------------------------------->   ○
         //      .      ╲                                    .      ╲
-        //      .       ● next_top.branch[d].begin()  ---------->   ● top.branch[d].begin()
-        auto& next_top = topis[d]->second;
-        next_top.branch[d].push_back(next_top.dot);
+        //      .       ● atop[d]->branch[d].begin()  ---------->   ● top.branch[d].begin()
+        atop[d]->branch[d].push_back(atop[d]->dot);
         // next_top will be deleted, so we can move the entire branch from it
-        return std::move(next_top.branch[d]);
-      } else if (topis[!d] == tops.end()) {
-        return {};
-      } else {
+        return std::move(atop[d]->branch[d]);
+      } else if (atop[!d]) {
         // steal a portion of the branch from the top on the opposite side of x
         //
         //      x  ------------------------------------╮
         //      .                                      ╎
-        // [■] prev_top                                ╎
+        // [■] atop[!d]                                ╎
         //  ╚═╗ .                                      ╎
-        //   (○) prev_top.branch[d].end() - 1          ╎
+        //   (○) atop[!d]->branch[d].end() - 1         ╎
         //     ╲.                                      ╎      top (new)
         //      ○ first_doti_at_or_above_x             ╰--->  [x]
         //      .╲                                             ╚═╗
@@ -193,10 +188,11 @@ class CompactSwarm {
         //      .  ╲                                           .  ╲
         //      .   ○  ---------------------------------------->   ○
         //      .    ╲                                         .    ╲
-        //      .     ● prev_top.branch[d].begin()  ------------->   ● top.branch[d].begin()
-        auto& prev_top = topis[!d]->second;
-        auto first_doti_at_or_above_x = first_at_or_above<d>(prev_top.branch[d], x);
-        return split_before(prev_top.branch[d], first_doti_at_or_above_x);
+        //      .     ● atop[!d]->branch[d].begin()  ------------>   ● top.branch[d].begin()
+        auto first_doti_at_or_above_x = first_at_or_above<d>(atop[!d]->branch[d], x);
+        return split_before(atop[!d]->branch[d], first_doti_at_or_above_x);
+      } else {
+        return {};
       }
     }
 
@@ -236,35 +232,33 @@ class CompactSwarm {
     }
 
     /// Try to add a negative `y` value to the bottom of the frontier
-    /// @param topis tops adjacent to `x` (result of `adjacent_tops(x)`).
+    /// @param atop tops adjacent to `x` (see `adjacent_tops(x)`).
     /// @param x normalized x position of dot to add to the frontier
     /// @param y normalized y position of dot to add to the frontier
     /// @returns One of:
     ///  - `true` if the dot was added to the end of an existing branch in the frontier
     ///    or if it is covered by existing dots (so does not need to be added).
     ///  - `false` if the dot was not added and needs to be added as a top dot.
-    auto try_insert_bottom(const std::array<TopIt, 2>& topis, const double x, const double y)
+    auto try_insert_bottom(const std::array<Top*, 2>& atop, const double x, const double y)
       -> bool {
-      if (topis[FWD] == tops.end() && topis[REV] == tops.end()) {
-        return false;
-      } else if (topis[FWD] == tops.end()) {
-        auto& prev_top = topis[REV]->second;
-        if (would_be_lowest<FWD>(prev_top, x, y)) {
-          emplace_lowest<FWD>(prev_top, Dot{x, y});
+      if (atop[FWD] && atop[REV]) {
+        if (would_be_lowest<FWD>(*atop[REV], x, y) && would_be_lowest<REV>(*atop[FWD], x, y)) {
+          emplace_lowest<FWD>(*atop[REV], Dot{x, y});
         }
-      } else if (topis[REV] == tops.end()) {
-        auto& next_top = topis[FWD]->second;
-        if (would_be_lowest<REV>(next_top, x, y)) {
-          emplace_lowest<REV>(next_top, Dot{x, y});
+        return true;
+      } else if (atop[REV]) {
+        if (would_be_lowest<FWD>(*atop[REV], x, y)) {
+          emplace_lowest<FWD>(*atop[REV], Dot{x, y});
         }
+        return true;
+      } else if (atop[FWD]) {
+        if (would_be_lowest<REV>(*atop[FWD], x, y)) {
+          emplace_lowest<REV>(*atop[FWD], Dot{x, y});
+        }
+        return true;
       } else {
-        auto& prev_top = topis[REV]->second;
-        auto& next_top = topis[FWD]->second;
-        if (would_be_lowest<FWD>(prev_top, x, y) && would_be_lowest<REV>(next_top, x, y)) {
-          emplace_lowest<FWD>(prev_top, Dot{x, y});
-        }
+        return false;
       }
-      return true;
     }
 
     /// Add a dot to the frontier.
@@ -277,35 +271,34 @@ class CompactSwarm {
         return;
       }
 
-      const auto topis = adjacent_tops(x);
+      const auto atop_it = adjacent_tops(x);
+      const auto atop = as_pointers(atop_it);
 
       // check to see if we landed exactly on this x, because we can replace it and exit quickly
-      if (topis[FWD] != tops.end() && topis[FWD]->first == x) {
-        topis[FWD]->second.dot.y = std::max(topis[FWD]->second.dot.y, y);
+      if (atop[FWD] && atop[FWD]->dot.x == x) {
+        atop[FWD]->dot.y = std::max(atop[FWD]->dot.y, y);
         return;
       }
 
       // if y is negative we are inserting a value from the other side, so we first need
       // to check if it should be at the bottom of a branch instead of being a new top
-      if (y < 0.0 && try_insert_bottom(topis, x, y)) return;
+      if (y < 0.0 && try_insert_bottom(atop, x, y)) return;
 
       // insert the new dot along the top of the frontier
       tops.emplace_hint(
-        topis[FWD], x, Top{Dot{x, y}, {steal_branch<FWD>(topis, x), steal_branch<REV>(topis, x)}}
+        atop_it[FWD], x, Top{Dot{x, y}, {steal_branch<FWD>(atop, x), steal_branch<REV>(atop, x)}}
       );
 
       // remove tops that are now underneath this new top
       for (const auto d : {FWD, REV}) {
-        if (topis[d] != tops.end() && std::abs(topis[d]->first - x) < 1.0) {
-          tops.erase(topis[d]);
-        }
+        if (atop[d] && std::abs(atop[d]->dot.x - x) < 1.0) tops.erase(atop_it[d]);
       }
     }
 
     /// Get the (at most 2) tops in the frontier that are at or immediately adjacent to `x`
     /// @param x normalized x value
-    /// @returns array with `[FWD]` and `[REV]` entries giving the next and previous tops. If
-    /// a top has value equal to `x`, it is returned as the first entry (`[FWD]`).
+    /// @returns array with `[FWD]` and `[REV]` entries giving iterators to the next and previous
+    /// tops. If a top has value equal to `x`, it is returned as the first entry (`[FWD]`).
     auto adjacent_tops(const double x) -> std::array<TopIt, 2> {
       const auto topi_fwd = tops.lower_bound(x);
       if (
@@ -317,6 +310,14 @@ class CompactSwarm {
       }
     }
 
+    /// Transform top iterators into pointers
+    auto as_pointers(std::array<TopIt, 2> topis) -> std::array<Top*, 2> {
+      return {
+        topis[FWD] == tops.end() ? nullptr : &topis[FWD]->second,
+        topis[REV] == tops.end() ? nullptr : &topis[REV]->second,
+      };
+    }
+
     /// Get a slice containing a dot
     /// @param dot a dot
     /// @returns slice containing `dot`
@@ -325,14 +326,11 @@ class CompactSwarm {
     }
 
     /// Get a slice containing the dot at this top
-    /// @param topi iterator to a top
+    /// @param top pointer to a top
     /// @returns slice containing the top pointed to by `topi`, if there is one.
-    auto as_slice(const TopIt topi) -> Slice<std::reverse_iterator<Dot*>> {
-      if (topi != tops.end()) {
-        return as_slice(topi->second.dot);
-      } else {
-        return {};
-      }
+    auto as_slice(Top* const top) -> Slice<std::reverse_iterator<Dot*>> {
+      if (!top) return {};
+      return as_slice(top->dot);
     }
 
     /// Get a slice of a branch containing dots at or above `x`
@@ -342,16 +340,12 @@ class CompactSwarm {
     /// @returns possibly-empty slice starting at the first dot at or above `x` in `branch[d]` of
     /// the top at `topi`.
     template<Direction d>
-    auto slice_branch(const TopIt topi, const double x) -> Slice<std::reverse_iterator<Dot*>> {
-      if (topi != tops.end()) {
-        auto& branch = topi->second.branch[d];
-        return {
-          std::reverse_iterator{&*first_at_or_above<d>(branch, x)},
-          std::reverse_iterator{&branch.front()}
-        };
-      } else {
-        return {};
-      }
+    auto slice_branch(Top* const top, const double x) -> Slice<std::reverse_iterator<Dot*>> {
+      if (!top) return {};
+      return {
+        std::reverse_iterator{&*first_at_or_above<d>(top->branch[d], x)},
+        std::reverse_iterator{&top->branch[d].front()}
+      };
     }
 
     /// Find all slices in the frontier containing dots that intersect with `x`
@@ -365,16 +359,16 @@ class CompactSwarm {
     /// This allows for quick exits upon encountering a dot that doesn't intersect `x` or one that
     /// falls too low to produce a higher placement position.
     auto slices_intersecting(const double x) -> std::array<Slice<std::reverse_iterator<Dot*>>, 4> {
-      const auto topis = adjacent_tops(x);
-      if (topis[FWD] != tops.end() && topis[FWD]->first == x) {
+      const auto atop = as_pointers(adjacent_tops(x));
+      if (atop[FWD] && atop[FWD]->dot.x == x) {
         // if we landed exactly on the requested x, we don't need to search
-        return {as_slice(topis[FWD]->second.dot), {}, {}, {}};
+        return {as_slice(atop[FWD]->dot), {}, {}, {}};
       } else {
         return {
-          as_slice(topis[REV]),
-          as_slice(topis[FWD]),
-          slice_branch<FWD>(topis[REV], x - 1.0),
-          slice_branch<REV>(topis[FWD], x + 1.0)
+          as_slice(atop[REV]),
+          as_slice(atop[FWD]),
+          slice_branch<FWD>(atop[REV], x - 1.0),
+          slice_branch<REV>(atop[FWD], x + 1.0)
         };
       }
     }
