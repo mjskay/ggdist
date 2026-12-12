@@ -60,6 +60,7 @@ Bug fixes:
   `ggplot2::register_theme_elements()`. This means that, just like base `{ggplot2}` scales, the
   default palette for (e.g.) `scale_point_color_continuous()` can be set via
   `theme(palette.point_color.continuous = ...)`. This also fixes #263.
+* `nudge_bins()` now properly weights by bin count (not bin count squared) when removing overlaps.
 
 
 # ggdist 3.3.3

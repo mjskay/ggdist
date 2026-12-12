@@ -153,6 +153,17 @@ test_that("bin nudging works", {
     nudge_bins(c(1,2,3), binwidth = 1.1),
     c(0.9,2,3.1)
   )
+
+  # with weights and some initial gaps > binwidth
+  expect_equal(
+    nudge_bins(c(-0.51, 0.51, 0.52), binwidth = 1.0, count = c(1,1,5)),
+    c(-1.2, -0.2, 0.8)
+  )
+
+  expect_equal(
+    nudge_bins(c(0, 0.5, 1.7), binwidth = 1.0, count = c(10,1,5)),
+    c(-0.125, 0.875, 1.875)
+  )
 })
 
 

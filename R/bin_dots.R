@@ -764,9 +764,9 @@ nudge_bins = function(bin_midpoints, binwidth, count = rep(1, length(bin_midpoin
 
   # make coefs minimize squared distance to bin centers, weighted
   # by the number of elements in each bin
-  d = count^2 * bin_midpoints
-  # equivalent to D = diag(count^2) when factorized = FALSE
-  R_inv = diag(1/count)
+  d = count * bin_midpoints
+  # equivalent to D = diag(count) when factorized = FALSE
+  R_inv = diag(1/sqrt(count))
 
   # constrain difference between adjacent bin centers to be greater than bin width
   # equivalent to A = matrix(rep_len(c(-1, 1, rep(0, n - 1)), n * (n - 1)), nrow = n)
