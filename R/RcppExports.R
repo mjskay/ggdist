@@ -46,7 +46,7 @@ recenter_swarm_clusters_ <- function(x_vec, y_vec, binwidth) {
     .Call(`_ggdist_recenter_swarm_clusters_`, x_vec, y_vec, binwidth)
 }
 
-iterative_nudge_ <- function(xs) {
-    .Call(`_ggdist_iterative_nudge_`, xs)
+iterative_nudge_ <- function(xs, width, weights) {
+    .Call(`_ggdist_iterative_nudge_`, xs, width, weights)
 }
 

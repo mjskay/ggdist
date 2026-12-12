@@ -75,58 +75,85 @@ SEXP recenter_swarm_clusters_(
   return y_out;
 }
 
-struct Bin {
-  double x;
-  std::ptrdiff_t n;
+/// A single bin (if `n == 1`) or the first bin in a contiguous group of `n` bins (if `n > 1`).
+/// Within a vector of `BinGroup`s, only the first bin in a contiguous group has valid values of
+/// `offset` and `weight`, and only the first and last have valid values of `n`. The first bin in a
+/// group is at `first.x0 + first.offset` and the next `n - 1` bins in the group are at `first.x0 +
+/// first.offset + width * i` for `i` in `1` to `n - 1`.
+struct BinGroup {
+  /// Desired x position of the center of this bin.
+  double x0;
+  /// If first bin in a group: offset of the midpoint of the first bin in this group from its `x0`.
+  double offset;
+  /// If first bin in a group: total weight of this group of bins.
   double weight;
-  double halfwidth;
-  std::ptrdiff_t step[2];
+  /// If first (or last) bin in a group: number of bins in this group.
+  std::ptrdiff_t n;
 };
 
 // [[Rcpp::export(rng = false)]]
-SEXP iterative_nudge_(const Rcpp::NumericVector xs) {
-  auto bins = std::vector<Bin>{};
-  bins.reserve(xs.size());
-  for (const auto x : xs) bins.emplace_back(Bin{x, 1_z, 1.0, 0.5, {1_z, 1_z}});
+SEXP iterative_nudge_(
+  const Rcpp::NumericVector xs, const double width, const Rcpp::NumericVector weights
+) {
+  if (xs.size() <= 1) return xs;
 
-  for (auto cur = bins.begin(); cur != bins.end();) {
-    auto next = cur + cur->step[FWD];
-    if (next == bins.end()) break;
+  // Construct initial bin groups containing one bin each, positioned at its desired center
+  auto groups = std::vector<BinGroup>{};
+  groups.reserve(xs.size());
+  for (auto i = 0_z; i < xs.size(); ++i) {
+    groups.emplace_back(BinGroup{xs[i], 0.0, weights[i], 1_z});
+  }
 
-    if (cur->x + cur->halfwidth + next->halfwidth > next->x) {
-      const auto old_lower = cur->x - cur->halfwidth;
-      const auto new_weight = cur->weight + next->weight;
-      cur->x = cur->x * (cur->weight / new_weight) + next->x * (next->weight / new_weight);
-      cur->n += next->n;
-      cur->weight = new_weight;
-      cur->halfwidth += next->halfwidth;
-      cur->step[FWD] += next->step[FWD];
-      if (cur != bins.begin() && cur->x - cur->halfwidth < old_lower) {
-        cur -= cur->step[REV];
-      }
+  // Iteratively refine the bin groups by merging adjacent overlapping bins. We progressively build
+  // up a weighted mean of bin offsets as we merge bin groups, which gives us the value minimizing
+  // the mean-squared error of the offsets in a group without revisiting all points in each bin
+  // group when we merge two groups.
+  for (
+    auto group = groups.begin(), next_group = group + 1;
+    next_group != groups.end();
+    next_group = group + group->n
+  ) {
+    // Minimum x0 of a dot added at the end of this group: all offsets in a group are relative to a
+    // sequence of `x0`s starting from the beginning of the group with exactly `width` between
+    // consecutive values.
+    const auto min_next_x0 = group->x0 + width * group->n;
+    if (min_next_x0 + group->offset > next_group->x0 + next_group->offset) {
+      // This bin group overlaps the next one, so merge them.
+      // Adjust the next group's `offset` to be relative to next value in the current group's
+      // sequeunce of `x0`s before we merge them.
+      next_group->offset += next_group->x0 - min_next_x0;
+      // To avoid visiting every group member when groups are merged, we only update `offset` and
+      // `weight` for the first member of each group, and we only update `n` for the first and last
+      // members of each group. Values of those elements for interior bins in a group are invalid.
+      const auto old_offset = group->offset;
+      const auto new_weight = group->weight + next_group->weight;
+      group->offset =
+        group->offset * (group->weight / new_weight) +
+        next_group->offset * (next_group->weight / new_weight);
+      group->weight = new_weight;
+      // Update number of bins in this group. We also update the n for the last bin in the group so
+      // that we can use it to step backward if necessary.
+      group->n += next_group->n;
+      auto last_in_group = group + group->n - 1_z;
+      last_in_group->n = group->n;
+      // If the offset decreased, we might have moved the group backwards far enough to overlap the
+      // previous group, so we step back to check for that overlap in the next loop iteration.
+      if (group != groups.begin() && group->offset < old_offset) group -= (group - 1_z)->n;
     } else {
-      next->step[REV] = cur->step[FWD];
-      cur = next;
+      group = next_group;
     }
   }
 
+  // Write out the nudged bin locations by applying each group's offset to the bins in that group
   auto xouts = Rcpp::NumericVector(xs.size());
   auto xout = xouts.begin();
-  for (auto cur = bins.begin(); cur != bins.end(); cur += cur->step[FWD]) {
-    const auto x_0 = cur->x - cur->halfwidth * (cur->n - 1_z) / cur->n;
-    const auto width = cur->halfwidth * 2.0 / cur->n;
-    for (auto i = 0_z; i < cur->n; ++i) {
-      *xout = x_0 + width * i;
+  for (auto group = groups.begin(); group != groups.end(); group += group->n) {
+    const auto first_x = group->x0 + group->offset;
+    for (auto i = 0_z; i < group->n; ++i) {
+      *xout = first_x + width * i;
       ++xout;
     }
   }
 
   return xouts;
 }
-
-
-//       0     1     2     3
-//     __ __ __ __x__ __ __ __
-
-//       0     1     2     3     4
-//        __ __ __ __x__ __ __ __

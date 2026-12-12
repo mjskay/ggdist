@@ -62,12 +62,14 @@ BEGIN_RCPP
 END_RCPP
 }
 // iterative_nudge_
-SEXP iterative_nudge_(const Rcpp::NumericVector xs);
-RcppExport SEXP _ggdist_iterative_nudge_(SEXP xsSEXP) {
+SEXP iterative_nudge_(const Rcpp::NumericVector xs, const double width, const Rcpp::NumericVector weights);
+RcppExport SEXP _ggdist_iterative_nudge_(SEXP xsSEXP, SEXP widthSEXP, SEXP weightsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< const Rcpp::NumericVector >::type xs(xsSEXP);
-    rcpp_result_gen = Rcpp::wrap(iterative_nudge_(xs));
+    Rcpp::traits::input_parameter< const double >::type width(widthSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector >::type weights(weightsSEXP);
+    rcpp_result_gen = Rcpp::wrap(iterative_nudge_(xs, width, weights));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -77,7 +79,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_ggdist_compact_swarm_", (DL_FUNC) &_ggdist_compact_swarm_, 5},
     {"_ggdist_stratified_swarm_", (DL_FUNC) &_ggdist_stratified_swarm_, 5},
     {"_ggdist_recenter_swarm_clusters_", (DL_FUNC) &_ggdist_recenter_swarm_clusters_, 3},
-    {"_ggdist_iterative_nudge_", (DL_FUNC) &_ggdist_iterative_nudge_, 1},
+    {"_ggdist_iterative_nudge_", (DL_FUNC) &_ggdist_iterative_nudge_, 3},
     {NULL, NULL, 0}
 };
 
