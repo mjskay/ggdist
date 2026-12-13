@@ -610,7 +610,7 @@ GeomDotsinterval = ggproto("GeomDotsinterval", GeomSlabinterval,
           (usually only slightly) in the [bin][layout_bin], [weave][layout_weave], and
           [hex][layout_hex] layouts.
         \\item `"nudge"`: nudge overlapping dots out of the way. Overlaps are avoided
-          using a constrained optimization which minimizes the squared distance of
+          using a fast iterative algorithm that minimizes the squared distance of
           dots to their desired positions, subject to the constraint that adjacent
           dots do not overlap.
       }'),

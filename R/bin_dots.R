@@ -745,39 +745,20 @@ stackable_swarm = function(xs, y, xsize, ysize = xsize, side = 1, strata = Inf, 
 
 #' Nudge bins/dots to avoid overlaps
 #'
-#' Given the midpoints of bins/dots produced by a layout, nudge
-#' bin midpoints to ensure they are at least `width` apart. Nudging is done
-#' by constrained optimization, minimizing the sum of squares of distances of
-#' new bin midpoints to old (weighted by number of items in each bin), subject
+#' Given the midpoints of bins/dots produced by a layout, nudge bin midpoints to ensure they are at
+#' least `width` apart. Nudging is done via a fast iterative algorithm that minimizes the sum of
+#' squared distances of new bin midpoints to old (weighted by number of items in each bin), subject
 #' to adjacent bins being at least `width` apart.
 #' @param bin_midpoints vector: midpoints of each bin
 #' @param binwidth scalar: width of bins
-#' @param count vector of `length(bin_midpoints)`: number of items in each bin
+#' @param count vector recyclable to `length(bin_midpoints)`: number of items in each bin
 #' @returns vector of `length(bin_midpoints)` giving new bin midpoints
 #' @noRd
-nudge_bins = function(bin_midpoints, binwidth, count = rep(1, length(bin_midpoints))) {
+nudge_bins = function(bin_midpoints, binwidth, count = 1) {
   n = length(bin_midpoints)
-  # short circuit expensive nudging calcluations if we can --- even doing the n <= 1 check before
-  # the all(diff(...)) check can to save substantial time in some cases (e.g. weave on a very large
-  # dotplot with a binwidth that contains all dots)
-  if (n <= 1 || all(diff(bin_midpoints) >= binwidth)) return(bin_midpoints)
+  # short circuit expensive nudging calcluations if we can --- even this n <= 1 check can save
+  # time in some cases (e.g. weave on a very large dotplot with a binwidth that contains all dots)
+  if (n <= 1) return(bin_midpoints)
 
-  # make coefs minimize squared distance to bin centers, weighted
-  # by the number of elements in each bin
-  d = count * bin_midpoints
-  # equivalent to D = diag(count) when factorized = FALSE
-  R_inv = diag(1/sqrt(count))
-
-  # constrain difference between adjacent bin centers to be greater than bin width
-  # equivalent to A = matrix(rep_len(c(-1, 1, rep(0, n - 1)), n * (n - 1)), nrow = n)
-  # when using solve.QP()
-  Amat = matrix(rep(c(-1, 1), n - 1), nrow = 2)
-  Aind = rbind(
-    rep(2, n - 1),
-    seq_len(n - 1),
-    seq(2, n)
-  )
-  b = rep(binwidth, n - 1)
-
-  quadprog::solve.QP.compact(R_inv, d, Amat, Aind, b, factorized = TRUE)$solution
+  nudge_bins_(bin_midpoints, binwidth, vec_recycle(count, n))
 }

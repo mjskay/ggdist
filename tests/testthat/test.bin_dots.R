@@ -118,8 +118,8 @@ test_that("bin nudging works", {
 
   # when no nudging required
   expect_equal(
-    nudge_bins(NULL, binwidth = 1),
-    NULL
+    nudge_bins(double(), binwidth = 1),
+    double()
   )
   expect_equal(
     nudge_bins(1, binwidth = 1),

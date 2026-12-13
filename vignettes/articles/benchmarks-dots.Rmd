@@ -72,6 +72,7 @@ df = bench::press(
   layout = names(layouts),
   n = c(100, 1000, 5000, 10000),
   dist = names(dists),
+  side = c("top", "both"),
   grouped = c(TRUE, FALSE),
   {
     x = dists[[dist]](n)
@@ -93,7 +94,7 @@ df |>
   ggplot(aes(x = n, y = time)) +
   geom_lineribbon(
     aes(
-      color = layout,
+      color = interaction(layout, side),
       fill = after_scale(alpha(color, 0.25)),
       ymin = .lower,
       ymax = .upper,

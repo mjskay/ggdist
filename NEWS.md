@@ -37,6 +37,11 @@ Major changes:
     functions (actually S7 classes). For example, `geom_dots(layout = "weave")` is now equivalent to
     `geom_dots(layout = layout_weave())`, similar to other extension points in `{ggdist}`. This
     allows finer customization of layout algorithms and the creation of custom layout algorithms.
+  * Overlap nudging in `"bin"`, `"weave"`, and `"hex"` (when `overlaps = "nudge"`) now uses a
+    more efficient (linear in input size) algorithm, leading to substantial speedups for plots with
+    a large number of bins. As a side effect, we no longer need `{quadprog}` as a dependency.
+  * Sequeunces used by `"weave"` to determine initial dot positions are now vectorized, leading to
+    substantial speedups for large dotplots.
 
 Minor changes:
 

@@ -5,6 +5,10 @@ wilkinson_bin_to_right_ <- function(x, width) {
     .Call(`_ggdist_wilkinson_bin_to_right_`, x, width)
 }
 
+nudge_bins_ <- function(xs, width, weights) {
+    .Call(`_ggdist_nudge_bins_`, xs, width, weights)
+}
+
 #' Compact swarm layout
 #' @param xs_list <list of [numeric]> list of vectors of sorted x values
 #' @param xsize <positive scalar [numeric]> horizontal spacing between dots
@@ -44,9 +48,5 @@ stratified_swarm_ <- function(xs_list, xsize, ysize, signed_side, strata) {
 #' @noRd
 recenter_swarm_clusters_ <- function(x_vec, y_vec, binwidth) {
     .Call(`_ggdist_recenter_swarm_clusters_`, x_vec, y_vec, binwidth)
-}
-
-iterative_nudge_ <- function(xs, width, weights) {
-    .Call(`_ggdist_iterative_nudge_`, xs, width, weights)
 }
 

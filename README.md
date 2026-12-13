@@ -113,10 +113,6 @@ the following categories:
       situations where `stats::numericDeriv()` fails but `{numDeriv}`
       does not. Widely used by other CRAN packages and has no additional
       dependencies.
-    - `{quadprog}`: Used to solve constrained optimization problems
-      during different parts of dotplot layout, particularly to avoid
-      dot overlaps in the `"bin"` and `"weave"` layouts. Widely used by
-      other CRAN packages and has no additional dependencies.
     - `{Rcpp}`: Used to implement faster dotplot layout. Widely used by
       other CRAN packages and has no additional dependencies.
 
