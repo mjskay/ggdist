@@ -1,6 +1,6 @@
 #pragma once
 
-#include "util.h"
+#include "../util.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,6 +9,8 @@
 #include <iterator>
 #include <set>
 #include <vector>
+
+namespace ggdist::layout::swarm {
 
 // stratified swarm layout --------------------------------------------------------------
 
@@ -272,3 +274,5 @@ class StratifiedSwarm {
     return {std::move(out_x_vec), std::move(out_y_vec)};
   }
 };
+
+}  // namespace ggdist::layout::swarm

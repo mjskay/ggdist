@@ -1,4 +1,4 @@
-#include "layout_swarm_stratified.h"
+#include "ggdist/layout-swarm-StratifiedSwarm.h"
 #include "util.h"
 
 #include <Rcpp.h>
@@ -25,7 +25,7 @@ SEXP stratified_swarm_(
   const int signed_side,
   const std::ptrdiff_t strata
 ) {
-  auto [x, y] = StratifiedSwarm{
+  auto [x, y] = ggdist::layout::swarm::StratifiedSwarm{
     xs_list,
     xsize,
     ysize,
@@ -55,7 +55,7 @@ SEXP recenter_swarm_clusters_(
   const Rcpp::NumericVector y_vec,
   const double binwidth
 ) {
-  const auto n = ssize_(x_vec);
+  const auto n = x_vec.size();
 
   auto* const x = x_vec.cbegin();
   auto y_out = Rcpp::clone(y_vec);

@@ -1,0 +1,309 @@
+#pragma once
+
+#include "../util.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <iterator>
+#include <map>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace ggdist::layout::swarm {
+
+/// A frontier of placed dots on one side of the plot.
+/// Efficiently stores the dots along the top of the plot via `insert()` and supports searching
+/// for dots in the frontier that intersect a new dot via `slices_intersecting()`.
+class Frontier {
+  // TYPES ---------------------------------------------------------------------------------------
+  /// A placed dot.
+  /// A dot that has been placed in a particular y location on one side of the plot.
+  struct Dot {
+    /// Normalized x position
+    double x;
+    /// Normalized y position
+    double y;
+
+    /// Order dots by their x value then by y value.
+    friend constexpr auto operator<(const Dot& d1, const Dot& d2) noexcept -> bool {
+      return std::tie(d1.x, d1.y) < std::tie(d2.x, d2.y);
+    }
+    friend constexpr auto operator>(const Dot& d1, const Dot& d2) noexcept -> bool {
+      return std::tie(d1.x, d1.y) > std::tie(d2.x, d2.y);
+    }
+  };
+
+  /// One branch of dots in the frontier in the same x direction and in decreasing y order.
+  using Branch = std::vector<Dot>;
+
+  /// A dot in the frontier with no overlapping dots above it.
+  struct Top {
+    Dot dot;
+    /// Branches of dots along the frontier under this top dot to the right and left.
+    /// Branches have the following invariants:
+    ///  - They are sorted in increasing order of `y`.
+    ///  - branch[FWD] is in decreasing order of `x`.
+    ///  - branch[REV] is in increasing order of `x`.
+    /// This ensures the last element of a branch is always the dot in that branch closest to the
+    /// top (`dot`), and that growing a branch can be done efficiently by pushing the top `dot`
+    /// onto the end of a branch.
+    Branch branch[2];
+  };
+
+  /// Dots in the frontier with no overlapping dots above them.
+  using Tops = std::map<double, Top>;
+  using TopIt = typename Tops::iterator;
+
+  // FIELDS -----------------------------------------------------------------------------
+ private:
+  /// Dots along the top edge of the frontier ordered by their normalized x value.
+  Tops tops;
+
+  // PRIVATE METHODS -----------------------------------------------------------------------------
+ private:
+  /// Find the first dot at or above a dot with value `x` on a branch (in y order).
+  /// @tparam d direction of the branch
+  /// @param branch branch to search
+  /// @param x normalized x value to search for
+  /// @returns iterator to the first dot at or above `x`.
+  template<Direction d>
+  auto first_at_or_above(Branch& branch, const double x) -> typename Branch::iterator {
+    return std::lower_bound(
+      branch.begin(), branch.end(), Dot{x, negate_if<d == REV>(INF)}, greater_<d, Dot>
+    );
+  }
+
+  /// Steal a branch from an existing top to be added to a new top.
+  /// Move a whole (or partial) branch from an existing top to create the branch in direction `d`
+  /// for a new top added at position `x`. If `x` intersects the first top in direction `d` from
+  /// `x`, then the new branch is taken from that top. Otherwise, we take a portion of the branch
+  /// in direction `d` from the first top on the opposite side of `x`.
+  ///
+  /// May modify `atop[d]->branch[d]` or `atop[!d]->branch[d]`.
+  /// @tparam d direction of the new branch
+  /// @param atop tops adjacent to `x` (see `adjacent_tops(x)`).
+  /// @param x normalized x position of dot being added to the frontier
+  /// @returns the value of `.branch[d]` for a new top inserted at `x`.
+  template<Direction d>
+  Branch steal_branch(const std::array<Top*, 2>& atop, const double x) {
+    if (atop[d] && std::abs(atop[d]->dot.x - x) < 1.0) {
+      // steal the top + a whole branch on the same side of x
+      //                                                 top (new)
+      //      x  ------------------------------------->  [x]
+      //      .                                           ╚═╗
+      //      .[■] atop[d] -----------------------------> .(○) top.branch[d].end() - 1
+      //      . ╚═╗                                       .  ╲
+      //      .  (○) atop[d]->branch[d].end() - 1 -------->   ○
+      //      .    ╲                                      .    ╲
+      //      .     ○  ------------------------------------->   ○
+      //      .      ╲                                    .      ╲
+      //      .       ● atop[d]->branch[d].begin()  ---------->   ● top.branch[d].begin()
+      atop[d]->branch[d].push_back(atop[d]->dot);
+      // next_top will be deleted, so we can move the entire branch from it
+      return std::move(atop[d]->branch[d]);
+    } else if (atop[!d]) {
+      // steal a portion of the branch from the top on the opposite side of x
+      //
+      //      x  ------------------------------------╮
+      //      .                                      ╎
+      // [■] atop[!d]                                ╎
+      //  ╚═╗ .                                      ╎
+      //   (○) atop[!d]->branch[d].end() - 1         ╎
+      //     ╲.                                      ╎      top (new)
+      //      ○ first_doti_at_or_above_x             ╰--->  [x]
+      //      .╲                                             ╚═╗
+      //      . ○ first_doti_at_or_above_x - 1  -----------> .(○) top.branch[d].end() - 1
+      //      .  ╲                                           .  ╲
+      //      .   ○  ---------------------------------------->   ○
+      //      .    ╲                                         .    ╲
+      //      .     ● atop[!d]->branch[d].begin()  ------------>   ● top.branch[d].begin()
+      auto first_doti_at_or_above_x = first_at_or_above<d>(atop[!d]->branch[d], x);
+      return split_before(atop[!d]->branch[d], first_doti_at_or_above_x);
+    } else {
+      return {};
+    }
+  }
+
+  /// Get the lowest dot in a given direction from a top
+  /// @tparam d direction of the branch from `top`
+  /// @param top top containing the branch
+  /// @returns either the lowest dot in `top.branch[d]` or the top dot (if that branch is empty).
+  template<Direction d>
+  auto lowest(const Top& top) -> const Dot& {
+    return top.branch[d].empty() ? top.dot : top.branch[d].front();
+  }
+
+  /// Would a given x and y be the lowest dot on a branch if inserted?
+  /// @tparam d direction of the branch from `top`
+  /// @param top top adjacent to `x` to check the branch of
+  /// @param x normalized x position of dot to check
+  /// @param y normalized y position of dot to check
+  /// @returns `true` if the dot can be inserted at the beginning of this branch and it would be
+  /// the lowest (in `y`) and correctly ordered (in `x` and `y`).
+  template<Direction d>
+  auto would_be_lowest(const Top& top, const double x, const double y) -> bool {
+    const auto& lowest_dot = lowest<d>(top);
+    return greater_<d>(x, lowest_dot.x) && lowest_dot.y > y;
+  }
+
+  /// Insert a new lowest dot into a branch
+  /// NOTE: This operation inserts at the beggining of the branch's vector, which is inefficient
+  /// if the vector is long. However, as this is only used by `try_insert_bottom()`, which is only
+  /// used early in the construction of a frontier for a swarm with dots placed on both sides, the
+  /// branches it is used on should always be short.
+  /// @tparam d direction of the branch to insert into
+  /// @param top top containing the branch
+  /// @param args arguments to create the `Dot`.
+  template<Direction d, typename... Args>
+  void emplace_lowest(Top& top, Args&&... args) {
+    top.branch[d].emplace(top.branch[d].begin(), std::forward<Args>(args)...);
+  }
+
+  /// Try to add a negative `y` value to the bottom of the frontier
+  /// @param atop tops adjacent to `x` (see `adjacent_tops(x)`).
+  /// @param x normalized x position of dot to add to the frontier
+  /// @param y normalized y position of dot to add to the frontier
+  /// @returns One of:
+  ///  - `true` if the dot was added to the end of an existing branch in the frontier
+  ///    or if it is covered by existing dots (so does not need to be added).
+  ///  - `false` if the dot was not added and needs to be added as a top dot.
+  auto try_insert_bottom(const std::array<Top*, 2>& atop, const double x, const double y)
+    -> bool {
+    if (atop[FWD] && atop[REV]) {
+      if (would_be_lowest<FWD>(*atop[REV], x, y) && would_be_lowest<REV>(*atop[FWD], x, y)) {
+        emplace_lowest<FWD>(*atop[REV], Dot{x, y});
+      }
+      return true;
+    } else if (atop[REV]) {
+      if (would_be_lowest<FWD>(*atop[REV], x, y)) {
+        emplace_lowest<FWD>(*atop[REV], Dot{x, y});
+      }
+      return true;
+    } else if (atop[FWD]) {
+      if (would_be_lowest<REV>(*atop[FWD], x, y)) {
+        emplace_lowest<REV>(*atop[FWD], Dot{x, y});
+      }
+      return true;
+    } else {
+      return false;
+    }
+  }
+
+  /// Get the (at most 2) tops in the frontier that are at or immediately adjacent to `x`
+  /// @param x normalized x value
+  /// @returns array with `[FWD]` and `[REV]` entries giving iterators to the next and previous
+  /// tops. If a top has value equal to `x`, it is returned as the first entry (`[FWD]`).
+  auto adjacent_tops(const double x) -> std::array<TopIt, 2> {
+    const auto topi_fwd = tops.lower_bound(x);
+    if (
+      tops.empty() || (topi_fwd != tops.end() && topi_fwd->first == x) || topi_fwd == tops.begin()
+    ) {
+      return {topi_fwd, tops.end()};
+    } else {
+      return {topi_fwd, std::prev(topi_fwd)};
+    }
+  }
+
+  /// Transform top iterators into pointers
+  auto as_pointers(std::array<TopIt, 2> topis) -> std::array<Top*, 2> {
+    return {
+      topis[FWD] == tops.end() ? nullptr : &topis[FWD]->second,
+      topis[REV] == tops.end() ? nullptr : &topis[REV]->second,
+    };
+  }
+
+  /// Get a slice containing a dot
+  /// @param dot a dot
+  /// @returns slice containing `dot`
+  auto as_slice(Dot& dot) -> Slice<std::reverse_iterator<Dot*>> {
+    return {std::reverse_iterator{&dot + 1}, std::reverse_iterator{&dot}};
+  }
+
+  /// Get a slice containing the dot at this top
+  /// @param top pointer to a top
+  /// @returns slice containing the top pointed to by `topi`, if there is one.
+  auto as_slice(Top* const top) -> Slice<std::reverse_iterator<Dot*>> {
+    if (!top) return {};
+    return as_slice(top->dot);
+  }
+
+  /// Get a slice of a branch containing dots at or above `x`
+  /// @tparam d direction of the branch
+  /// @param topi iterator to a top
+  /// @param x normalized x value to slice at or above
+  /// @returns possibly-empty slice starting at the first dot at or above `x` in `branch[d]` of
+  /// the top at `topi`.
+  template<Direction d>
+  auto slice_branch(Top* const top, const double x) -> Slice<std::reverse_iterator<Dot*>> {
+    if (!top) return {};
+    return {
+      std::reverse_iterator{&*first_at_or_above<d>(top->branch[d], x)},
+      std::reverse_iterator{&top->branch[d].front()}
+    };
+  }
+
+  // PUBLIC METHODS -----------------------------------------------------------------------------
+ public:
+  /// Add a dot to the frontier.
+  /// Adds the dot `{x, y}` to the frontier.
+  /// @param x normalized x position of dot to add to the frontier
+  /// @param y normalized y position of dot to add to the frontier
+  void insert(const double x, const double y) {
+    if (tops.empty()) {
+      tops.emplace(x, Top{Dot{x, y}, {}});
+      return;
+    }
+
+    const auto atop_it = adjacent_tops(x);
+    const auto atop = as_pointers(atop_it);
+
+    // check to see if we landed exactly on this x, because we can replace it and exit quickly
+    if (atop[FWD] && atop[FWD]->dot.x == x) {
+      atop[FWD]->dot.y = std::max(atop[FWD]->dot.y, y);
+      return;
+    }
+
+    // if y is negative we are inserting a value from the other side, so we first need
+    // to check if it should be at the bottom of a branch instead of being a new top
+    if (y < 0.0 && try_insert_bottom(atop, x, y)) return;
+
+    // insert the new dot along the top of the frontier
+    tops.emplace_hint(
+      atop_it[FWD], x, Top{Dot{x, y}, {steal_branch<FWD>(atop, x), steal_branch<REV>(atop, x)}}
+    );
+
+    // remove tops that are now underneath this new top
+    for (const auto d : {FWD, REV}) {
+      if (atop[d] && std::abs(atop[d]->dot.x - x) < 1.0) tops.erase(atop_it[d]);
+    }
+  }
+
+  /// Find all slices in the frontier containing dots that intersect with `x`
+  /// A dot `d` intersects with `x` if `x - 1.0 < d.x < x + 1.0`.
+  /// @param x normalized `x` value
+  /// @returns An array of four (possibly empty) slices. All non-empty slices in the array have
+  /// these properties:
+  ///  - All dots in the slice that intersect `x` appear first and are ordered before all dots
+  ///    that do not intersect `x`.
+  ///  - The slice is in decreasing order of `y`.
+  /// This allows for quick exits upon encountering a dot that doesn't intersect `x` or one that
+  /// falls too low to produce a higher placement position.
+  auto slices_intersecting(const double x) -> std::array<Slice<std::reverse_iterator<Dot*>>, 4> {
+    const auto atop = as_pointers(adjacent_tops(x));
+    if (atop[FWD] && atop[FWD]->dot.x == x) {
+      // if we landed exactly on the requested x, we don't need to search
+      return {as_slice(atop[FWD]->dot), {}, {}, {}};
+    } else {
+      return {
+        as_slice(atop[REV]),
+        as_slice(atop[FWD]),
+        slice_branch<FWD>(atop[REV], x - 1.0),
+        slice_branch<REV>(atop[FWD], x + 1.0)
+      };
+    }
+  }
+};
+
+}  // namespace ggdist::layout::swarm

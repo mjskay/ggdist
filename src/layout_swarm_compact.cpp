@@ -1,4 +1,4 @@
-#include "layout_swarm_compact.h"
+#include "ggdist/layout-swarm-CompactSwarm.h"
 
 #include <Rcpp.h>
 
@@ -20,7 +20,7 @@ SEXP compact_swarm_(
   const int signed_side,
   const double group_penalty
 ) {
-  auto [x, y] = CompactSwarm{
+  auto [x, y] = ggdist::layout::swarm::CompactSwarm{
     xs_list,
     xsize,
     ysize,
