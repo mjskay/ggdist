@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <iterator>
 #include <map>
 #include <tuple>
@@ -17,14 +16,18 @@ namespace ggdist::layout::swarm {
 /// Efficiently stores the dots along the top of the plot via `insert()` and supports searching
 /// for dots in the frontier that intersect a new dot via `slices_intersecting()`.
 class Frontier {
+  // CONSTANTS -----------------------------------------------------------------------------------
+  template<Direction d, typename T = EpsDouble>
+  static constexpr auto greater_ = std::conditional_t<d == FWD, std::greater<T>, std::less<T>>{};
+
   // TYPES ---------------------------------------------------------------------------------------
   /// A placed dot.
   /// A dot that has been placed in a particular y location on one side of the plot.
   struct Dot {
     /// Normalized x position
-    double x;
+    EpsDouble x;
     /// Normalized y position
-    double y;
+    EpsDouble y;
 
     /// Order dots by their x value then by y value.
     friend constexpr auto operator<(const Dot& d1, const Dot& d2) noexcept -> bool {
@@ -53,7 +56,7 @@ class Frontier {
   };
 
   /// Dots in the frontier with no overlapping dots above them.
-  using Tops = std::map<double, Top>;
+  using Tops = std::map<EpsDouble, Top>;
   using TopIt = typename Tops::iterator;
 
   // FIELDS -----------------------------------------------------------------------------
@@ -69,7 +72,7 @@ class Frontier {
   /// @param x normalized x value to search for
   /// @returns iterator to the first dot at or above `x`.
   template<Direction d>
-  auto first_at_or_above(Branch& branch, const double x) -> typename Branch::iterator {
+  auto first_at_or_above(Branch& branch, const EpsDouble x) -> typename Branch::iterator {
     return std::lower_bound(
       branch.begin(), branch.end(), Dot{x, negate_if<d == REV>(INF)}, greater_<d, Dot>
     );
@@ -87,8 +90,8 @@ class Frontier {
   /// @param x normalized x position of dot being added to the frontier
   /// @returns the value of `.branch[d]` for a new top inserted at `x`.
   template<Direction d>
-  Branch steal_branch(const std::array<Top*, 2>& atop, const double x) {
-    if (atop[d] && std::abs(atop[d]->dot.x - x) < 1.0) {
+  Branch steal_branch(const std::array<Top*, 2>& atop, const EpsDouble x) {
+    if (atop[d] && abs_(atop[d]->dot.x - x) < 1_ed) {
       // steal the top + a whole branch on the same side of x
       //                                                 top (new)
       //      x  ------------------------------------->  [x]
@@ -101,7 +104,7 @@ class Frontier {
       //      .      ╲                                    .      ╲
       //      .       ● atop[d]->branch[d].begin()  ---------->   ● top.branch[d].begin()
       atop[d]->branch[d].push_back(atop[d]->dot);
-      // next_top will be deleted, so we can move the entire branch from it
+      // atop[d] will be deleted, so we can move the entire branch from it
       return std::move(atop[d]->branch[d]);
     } else if (atop[!d]) {
       // steal a portion of the branch from the top on the opposite side of x
@@ -143,7 +146,7 @@ class Frontier {
   /// @returns `true` if the dot can be inserted at the beginning of this branch and it would be
   /// the lowest (in `y`) and correctly ordered (in `x` and `y`).
   template<Direction d>
-  auto would_be_lowest(const Top& top, const double x, const double y) -> bool {
+  auto would_be_lowest(const Top& top, const EpsDouble x, const EpsDouble y) -> bool {
     const auto& lowest_dot = lowest<d>(top);
     return greater_<d>(x, lowest_dot.x) && lowest_dot.y > y;
   }
@@ -169,7 +172,7 @@ class Frontier {
   ///  - `true` if the dot was added to the end of an existing branch in the frontier
   ///    or if it is covered by existing dots (so does not need to be added).
   ///  - `false` if the dot was not added and needs to be added as a top dot.
-  auto try_insert_bottom(const std::array<Top*, 2>& atop, const double x, const double y)
+  auto try_insert_bottom(const std::array<Top*, 2>& atop, const EpsDouble x, const EpsDouble y)
     -> bool {
     if (atop[FWD] && atop[REV]) {
       if (would_be_lowest<FWD>(*atop[REV], x, y) && would_be_lowest<REV>(*atop[FWD], x, y)) {
@@ -195,7 +198,7 @@ class Frontier {
   /// @param x normalized x value
   /// @returns array with `[FWD]` and `[REV]` entries giving iterators to the next and previous
   /// tops. If a top has value equal to `x`, it is returned as the first entry (`[FWD]`).
-  auto adjacent_tops(const double x) -> std::array<TopIt, 2> {
+  auto adjacent_tops(const EpsDouble x) -> std::array<TopIt, 2> {
     const auto topi_fwd = tops.lower_bound(x);
     if (
       tops.empty() || (topi_fwd != tops.end() && topi_fwd->first == x) || topi_fwd == tops.begin()
@@ -236,7 +239,7 @@ class Frontier {
   /// @returns possibly-empty slice starting at the first dot at or above `x` in `branch[d]` of
   /// the top at `topi`.
   template<Direction d>
-  auto slice_branch(Top* const top, const double x) -> Slice<std::reverse_iterator<Dot*>> {
+  auto slice_branch(Top* const top, const EpsDouble x) -> Slice<std::reverse_iterator<Dot*>> {
     if (!top) return {};
     return {
       std::reverse_iterator{&*first_at_or_above<d>(top->branch[d], x)},
@@ -250,7 +253,7 @@ class Frontier {
   /// Adds the dot `{x, y}` to the frontier.
   /// @param x normalized x position of dot to add to the frontier
   /// @param y normalized y position of dot to add to the frontier
-  void insert(const double x, const double y) {
+  void insert(const EpsDouble x, const EpsDouble y) {
     if (tops.empty()) {
       tops.emplace(x, Top{Dot{x, y}, {}});
       return;
@@ -267,7 +270,7 @@ class Frontier {
 
     // if y is negative we are inserting a value from the other side, so we first need
     // to check if it should be at the bottom of a branch instead of being a new top
-    if (y < 0.0 && try_insert_bottom(atop, x, y)) return;
+    if (y < 0_ed && try_insert_bottom(atop, x, y)) return;
 
     // insert the new dot along the top of the frontier
     tops.emplace_hint(
@@ -276,12 +279,12 @@ class Frontier {
 
     // remove tops that are now underneath this new top
     for (const auto d : {FWD, REV}) {
-      if (atop[d] && std::abs(atop[d]->dot.x - x) < 1.0) tops.erase(atop_it[d]);
+      if (atop[d] && abs_(atop[d]->dot.x - x) < 1_ed) tops.erase(atop_it[d]);
     }
   }
 
   /// Find all slices in the frontier containing dots that intersect with `x`
-  /// A dot `d` intersects with `x` if `x - 1.0 < d.x < x + 1.0`.
+  /// A dot `d` intersects with `x` if `x - 1 < d.x < x + 1`.
   /// @param x normalized `x` value
   /// @returns An array of four (possibly empty) slices. All non-empty slices in the array have
   /// these properties:
@@ -290,7 +293,7 @@ class Frontier {
   ///  - The slice is in decreasing order of `y`.
   /// This allows for quick exits upon encountering a dot that doesn't intersect `x` or one that
   /// falls too low to produce a higher placement position.
-  auto slices_intersecting(const double x) -> std::array<Slice<std::reverse_iterator<Dot*>>, 4> {
+  auto slices_intersecting(const EpsDouble x) -> std::array<Slice<std::reverse_iterator<Dot*>>, 4> {
     const auto atop = as_pointers(adjacent_tops(x));
     if (atop[FWD] && atop[FWD]->dot.x == x) {
       // if we landed exactly on the requested x, we don't need to search
@@ -299,8 +302,8 @@ class Frontier {
       return {
         as_slice(atop[REV]),
         as_slice(atop[FWD]),
-        slice_branch<FWD>(atop[REV], x - 1.0),
-        slice_branch<REV>(atop[FWD], x + 1.0)
+        slice_branch<FWD>(atop[REV], x - 1_ed),
+        slice_branch<REV>(atop[FWD], x + 1_ed)
       };
     }
   }

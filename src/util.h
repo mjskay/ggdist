@@ -15,21 +15,33 @@ constexpr inline auto INF = std::numeric_limits<double>::infinity();
 
 constexpr inline auto PHI = 1.6180339887498949;
 
-template<typename Numeric>
-constexpr auto relative_eps(const Numeric x) -> Numeric {
-  return  x * (0x1p8 * std::numeric_limits<Numeric>::epsilon());
-}
-
 // literals ---------------------------------------------------------------------------
 
 /// Size diff literal for C++ arrays / vectors
-constexpr std::ptrdiff_t operator""_z(unsigned long long n) {
+constexpr auto operator""_z(unsigned long long n) -> std::ptrdiff_t{
   return n;
 }
 
 /// Size literal for C++ arrays / vectors
-constexpr std::size_t operator""_uz(unsigned long long n) {
+constexpr auto operator""_uz(unsigned long long n) -> std::size_t{
   return n;
+}
+
+// meta-programming -------------------------------------------------------------------
+
+/// std::is_constant_evaluated() from c++20
+constexpr auto is_constant_evaluated() noexcept -> bool {
+#if defined(__cpp_lib_is_constant_evaluated) && __cpp_lib_is_constant_evaluated >= 201811L
+  return std::is_constant_evaluated();
+#elif defined(__has_builtin)
+ #if __has_builtin(__builtin_is_constant_evaluated)
+  return __builtin_is_constant_evaluated();
+ #else
+  return false;
+ #endif
+#else
+  return false;
+#endif
 }
 
 // math ---------------------------------------------------------------------------
@@ -69,6 +81,168 @@ class TiebreakMin {
     }
   }
 };
+
+/// generic absolute value
+template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, bool> = true>
+constexpr auto abs_(T x) -> T {
+  // std::abs() can compile down to a single branchless instruction, so it's worth the backport
+  // of is_constant_evaluated() to get it working in C++17. Can lead to a large speedup on big
+  // dotplots due to use of abs_() in EpsEquivalent<double>.
+  if (is_constant_evaluated()) {
+    if (x < T{0}) x *= T{-1};
+    return x;
+  } else {
+    return std::abs(x);
+  }
+}
+
+/// generic square root
+template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, bool> = true>
+constexpr auto sqrt_(const T x) -> T {
+  return std::sqrt(x);
+}
+
+/// Relative epsilon for a single value
+template<typename Numeric>
+constexpr auto relative_eps(const Numeric x) -> Numeric {
+  return  x * (0x1p8 * std::numeric_limits<Numeric>::epsilon());
+}
+
+/// Comparative epsilon for two values
+/// Uses the max of their relative epsilons and an absolute epsilon
+template<typename Numeric>
+constexpr auto comparative_eps(const Numeric x, const Numeric y) -> Numeric {
+  return relative_eps(std::max({abs_(x), abs_(y), static_cast<Numeric>(1)}));
+}
+static_assert(comparative_eps(0.5, -0.75) == relative_eps(1.0));
+
+// comparison ---------------------------------------------------------------------
+
+/// Numeric type that compares equivalent to other values within relative epsilon
+/// @tparam T A numeric type (e.g. `double`)
+template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, bool> = true>
+struct EpsEquivalent {
+  T value;
+
+  template<typename Numeric, std::enable_if_t<std::is_arithmetic_v<Numeric>, bool> = true>
+  constexpr explicit operator Numeric() const {
+    return static_cast<T>(value);
+  }
+
+  constexpr friend auto operator==(EpsEquivalent x, EpsEquivalent y) -> bool {
+    return abs_(x.value - y.value) < comparative_eps(x.value, y.value);
+  }
+
+  constexpr friend auto operator!=(const EpsEquivalent x, const EpsEquivalent y) -> bool {
+    return !(x == y);
+  }
+
+  constexpr friend auto operator<(const EpsEquivalent x, const EpsEquivalent y) -> bool {
+    return x.value < y.value && x != y;
+  }
+
+  constexpr friend auto operator>(const EpsEquivalent x, const EpsEquivalent y) -> bool {
+    return x.value > y.value && x != y;
+  }
+
+  constexpr friend auto operator<=(const EpsEquivalent x, const EpsEquivalent y) -> bool {
+    return x.value < y.value || x == y;
+  }
+
+  constexpr friend auto operator>=(const EpsEquivalent x, const EpsEquivalent y) -> bool {
+    return x.value > y.value || x == y;
+  }
+
+  constexpr friend auto operator+(const EpsEquivalent x) -> EpsEquivalent {
+    return x;
+  }
+  constexpr friend auto operator+(const EpsEquivalent x, const EpsEquivalent y) -> EpsEquivalent {
+    return {x.value + y.value};
+  }
+  constexpr friend auto operator+(const EpsEquivalent x, const T y) -> EpsEquivalent {
+    return {x.value + y};
+  }
+  constexpr friend auto operator+(const T x, const EpsEquivalent y) -> EpsEquivalent {
+    return {x + y.value};
+  }
+  constexpr auto operator+=(const EpsEquivalent y) -> EpsEquivalent& {
+    this->value += y.value;
+    return *this;
+  }
+
+  constexpr friend auto operator-(const EpsEquivalent x) -> EpsEquivalent {
+    return {-x.value};
+  }
+  constexpr friend auto operator-(const EpsEquivalent x, const EpsEquivalent y) -> EpsEquivalent {
+    return {x.value - y.value};
+  }
+  constexpr friend auto operator-(const EpsEquivalent x, const T y) -> EpsEquivalent {
+    return {x.value - y};
+  }
+  constexpr friend auto operator-(const T x, const EpsEquivalent y) -> EpsEquivalent {
+    return {x - y.value};
+  }
+  constexpr auto operator-=(const EpsEquivalent y) -> EpsEquivalent& {
+    this->value -= y.value;
+    return *this;
+  }
+
+  constexpr friend auto operator*(const EpsEquivalent x, const EpsEquivalent y) -> EpsEquivalent {
+    return {x.value * y.value};
+  }
+  constexpr friend auto operator*(const EpsEquivalent x, const T y) -> EpsEquivalent {
+    return {x.value * y};
+  }
+  constexpr friend auto operator*(const T x, const EpsEquivalent y) -> EpsEquivalent {
+    return {x * y.value};
+  }
+  constexpr auto operator*=(const EpsEquivalent y) -> EpsEquivalent& {
+    this->value *= y.value;
+    return *this;
+  }
+
+  constexpr friend auto operator/(const EpsEquivalent x, const EpsEquivalent y) -> EpsEquivalent {
+    return {x.value / y.value};
+  }
+  constexpr friend auto operator/(const EpsEquivalent x, const T y) -> EpsEquivalent {
+    return {x.value / y};
+  }
+  constexpr friend auto operator/(const T x, const EpsEquivalent y) -> EpsEquivalent {
+    return {x / y.value};
+  }
+  constexpr auto operator/=(const EpsEquivalent y) -> EpsEquivalent& {
+    this->value /= y.value;
+    return *this;
+  }
+
+  constexpr friend auto abs_(const EpsEquivalent x) -> EpsEquivalent {
+    return {abs_(x.value)};
+  }
+  constexpr friend auto sqrt_(const EpsEquivalent x) -> EpsEquivalent {
+    return {sqrt_(x.value)};
+  }
+};
+
+/// Literal for epsilon-equivalent doubles
+constexpr auto operator""_ed(long double x) -> EpsEquivalent<double> {
+  return {static_cast<double>(x)};
+}
+constexpr auto operator""_ed(unsigned long long x) -> EpsEquivalent<double> {
+  return {static_cast<double>(x)};
+}
+
+using EpsDouble = EpsEquivalent<double>;
+
+static_assert(std::is_aggregate_v<EpsEquivalent<double>>);
+static_assert(EpsEquivalent<double>{1.0} == EpsEquivalent<double>{1.0});
+static_assert(EpsEquivalent<double>{1.0} == EpsEquivalent<double>{1.0 - relative_eps(1.0) / 2.0});
+static_assert(EpsEquivalent<double>{1.0} == EpsEquivalent<double>{1.0 + relative_eps(1.0) / 2.0});
+static_assert(EpsEquivalent<double>{1.0} != EpsEquivalent<double>{1.0 - relative_eps(1.0)});
+static_assert(EpsEquivalent<double>{1.0 - relative_eps(1.0)} != EpsEquivalent<double>{1.0});
+static_assert(EpsEquivalent<double>{1.0 - relative_eps(1.0)} < EpsEquivalent<double>{1.0});
+static_assert(EpsEquivalent<double>{1.0 - relative_eps(1.0) / 2.0} <= EpsEquivalent<double>{1.0});
+static_assert(EpsEquivalent<double>{1.0} > EpsEquivalent<double>{1.0 - relative_eps(1.0)});
+static_assert(EpsEquivalent<double>{1.0} >= EpsEquivalent<double>{1.0 - relative_eps(1.0)});
 
 // container helpers ---------------------------------------------------------------------------
 
@@ -279,6 +453,7 @@ inline auto advance_to_at_least(C& container, It it, V&& min_value, Comp&& comp 
 /// copied into it.
 template<typename C, typename It>
 auto split_before(C& source, const It hi) -> C {
+  if (hi == source.begin()) return {};
   const It end = source.end();
   auto dest = std::exchange(source, C(std::make_move_iterator(hi), std::make_move_iterator(end)));
   dest.erase(hi, end);
@@ -296,12 +471,6 @@ constexpr auto operator!(const Direction direction) -> Direction {
   return static_cast<Direction>(!static_cast<bool>(direction));
 };
 
-template<Direction d, typename T = double>
-inline constexpr auto less_ = std::conditional_t<d == FWD, std::less<T>, std::greater<T>>{};
-
-template<Direction d, typename T = double>
-inline constexpr auto greater_ = std::conditional_t<d == FWD, std::greater<T>, std::less<T>>{};
-
 // dotplot side ------------------------------------------------
 
 /// One side of a dotplot.
@@ -312,7 +481,7 @@ inline constexpr auto greater_ = std::conditional_t<d == FWD, std::greater<T>, s
 /// | TOP  | false | 0   |  1.0         |
 /// | BTM  | true  | 1   | -1.0         |
 struct Side {
-  bool bottom = false;
+  bool bottom;
 
   /// Convert signed side to a Side.
   /// signed_side | Side::from_sign(signed_side) |

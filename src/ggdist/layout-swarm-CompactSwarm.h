@@ -4,7 +4,6 @@
 #include "layout-swarm-Frontier.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <queue>
@@ -50,16 +49,16 @@ class CompactSwarm {
   /// Max width of a "narrow" unplaced region.
   /// Regions are considered "narrow" if their normalized width is <= `narrow_binwidth`. Used to
   /// decide when to split an unplaced region or not (see `queue_region()`).
-  static constexpr double narrow_binwidth = 0.5;
+  static constexpr auto narrow_binwidth = 0.5_ed;
   /// Max number of elements in a narrow unplaced region that we will split.
   /// Narrow regions <= this size may be split; narrow regions > this size are not split. Used to
   /// decide when to split an unplaced region or not (see `queue_region()`). Empirically 8 seems to
   /// be a decent tradeoff between splitting and not splitting.
-  static constexpr std::ptrdiff_t narrow_split_size = 8_z;
+  static constexpr auto narrow_split_size = 8_z;
 
   // TYPES ---------------------------------------------------------------------------------------
   /// A group of normalized x values to place
-  using Xs = std::vector<double>;
+  using Xs = std::vector<EpsDouble>;
   /// Iterator pointing to a normalized x value
   using XIt = Xs::iterator;
   /// Vector of groups
@@ -75,9 +74,9 @@ class CompactSwarm {
     /// First unplaced dot after this region.
     XIt xi_2;
     /// Current guess at the y value the lowest dot in this region would be placed at.
-    double y;
+    EpsDouble y;
     /// Group-specific penalty applied to `y` when queueing it for placement.
-    double penalty;
+    EpsDouble penalty;
 
     /// Order unplaced regions by their `y` value (accounting for group penalties).
     friend auto operator>(const Unplaced& u1, const Unplaced& u2) noexcept -> bool {
@@ -116,7 +115,7 @@ class CompactSwarm {
         // we divide by xsize here so that all the distance calculations for checking
         // overlaps can be done in standardized units of 1 dot diameter, then we
         // multiply final positions by xsize and ysize before final output.
-        group.emplace_back(x / xsize);
+        group.emplace_back(EpsDouble{x / xsize});
       }
     }
   };
@@ -144,7 +143,7 @@ class CompactSwarm {
   /// - A value of 0 means no penalty.
   /// - A reasonable value is usually around `0.5`, which allows dots in group `i` to be placed even
   ///   if some dots from group `i - 1` will overlap the area directly above it.
-  const double group_penalty;
+  const EpsDouble group_penalty;
   /// Callback used to check for interrupts during processing
   const std::function<void()>& check_interrupt;
 
@@ -185,7 +184,7 @@ class CompactSwarm {
 
   /// The placement penalty for a given group.
   /// @param groupi Iterator to a group.
-  auto penalty_for(const GroupIt groupi) const noexcept -> double {
+  auto penalty_for(const GroupIt groupi) const noexcept -> EpsDouble {
     return (groupi - groups.begin()) * group_penalty;
   }
 
@@ -197,26 +196,21 @@ class CompactSwarm {
   /// @returns the lowest `y` value that `x` can be placed at on Side `s` without intersecting
   /// anything in the `frontier`. Normalized `y` positions are always non-negative values that
   /// increase positively away from the axis (i.e. they are negated if `s == BTM`).
-  auto min_dot_y(const double x, const Side s) -> double {
-    auto y = 0.0;
+  auto min_dot_y(const EpsDouble x, const Side s) -> EpsDouble {
+    auto y = 0_ed;
 
     for (const auto& intersection : frontier[s].slices_intersecting(x)) {
       for (const auto& existing_dot : intersection) {
-        if (existing_dot.y < y - 1.0) break;  // all further dots in this slice are too low
+        if (existing_dot.y < y - 1_ed) break;  // all further dots in this slice are too low
 
-        const auto x_distance = std::abs(x - existing_dot.x);
-        if (x_distance >= 1.0) break;  // all further dots in this slice do not intersect x
+        const auto x_distance = abs_(x - existing_dot.x);
+        if (x_distance >= 1_ed) break;  // all further dots in this slice do not intersect x
 
-        const auto new_y = std::sqrt(1.0 - sq(x_distance)) + existing_dot.y;
+        const auto new_y = sqrt_(1_ed - sq(x_distance)) + existing_dot.y;
         if (new_y > y) y = new_y;
       }
     }
 
-    // We round y values to the relative epsilon of the nearest whole row height to improve layout
-    // of very regular data (e.g. uniform quantiles). This creates ties in y heights that can be
-    // broken systematically rather than as a side effect of float precision. This isn't a perfect
-    // solution --- better to use other methods (e.g. stratified swarm) on regular data anyway.
-    y -= std::remainder(y, relative_eps(std::max(1.0, std::round(y))));
     return y;
   }
 
@@ -229,9 +223,10 @@ class CompactSwarm {
   /// @returns `{y, xi, s}` Iterator `xi` to the lowest `x` value in [xi_1, xi_2) and the `y`
   /// position it would be placed at on Side `s`. `y` positions are always increasing positively
   /// away from the axis (i.e. they are negated if `s == BTM`).
-  auto min_region_y(const XIt xi_1, const XIt xi_2, const Side s) -> std::tuple<double, XIt, Side> {
+  auto min_region_y(const XIt xi_1, const XIt xi_2, const Side s)
+    -> std::tuple<EpsDouble, XIt, Side> {
     const auto [y, xi] =
-      unimodal_min(xi_1, xi_2, [this, s](const double x) { return min_dot_y(x, s); });
+      unimodal_min(xi_1, xi_2, [this, s](const EpsDouble x) { return min_dot_y(x, s); });
     return {y, xi, s};
   }
 
@@ -243,7 +238,7 @@ class CompactSwarm {
   /// @returns `{y, xi, s}` Iterator `xi` to the lowest `x` value in [xi_1, xi_2) and the `y`
   /// position it would be placed at on Side `s`. `y` positions are always increasing positively
   /// away from the axis (i.e. they are negated if `s == BTM`).
-  auto min_region_y(const XIt xi_1, const XIt xi_2) -> std::tuple<double, XIt, Side> {
+  auto min_region_y(const XIt xi_1, const XIt xi_2) -> std::tuple<EpsDouble, XIt, Side> {
     if (both) {
       return tiebreak_min(min_region_y(xi_1, xi_2, TOP), min_region_y(xi_1, xi_2, BTM));
     } else {
@@ -259,14 +254,14 @@ class CompactSwarm {
   /// @param xi_2 upper limit of region.
   /// @param penalty the group placement penalty applied to dots in this region.
   template<bool guess = true>
-  void queue_region(XIt xi_1, XIt xi_2, const double penalty) {
+  void queue_region(XIt xi_1, XIt xi_2, const EpsDouble penalty) {
     if (xi_2 <= xi_1) return;
 
     if constexpr (guess) {
       const auto [y, xi, s] = min_region_y(xi_1, xi_2);
       next_unplaced.emplace(Unplaced{xi_1, xi_2, y, penalty});
     } else {
-      next_unplaced.emplace(Unplaced{xi_1, xi_2, 0.0, penalty});
+      next_unplaced.emplace(Unplaced{xi_1, xi_2, 0_ed, penalty});
     }
   }
 
@@ -276,16 +271,16 @@ class CompactSwarm {
   /// @param x normalized x position to place dot at
   /// @param y normalized y position to place dot at
   /// @param s Side to place dot on
-  void place_dot(const double x, const double y, const Side s) {
+  void place_dot(const EpsDouble x, const EpsDouble y, const Side s) {
     // update the frontier
     frontier[s].insert(x, y);
     // when placing on both sides, the opposite frontier shares all points within 1 unit
     // of the axis since these can collide with dots on the other side.
-    if (both && y < 1) frontier[!s].insert(x, -y);
+    if (both && y < 1_ed) frontier[!s].insert(x, -y);
 
     // output the non-normalized x and y positions
-    out_x_arr[i] = x * xsize;
-    out_y_arr[i] = y * ysize * s.direction();
+    out_x_arr[i] = double{x} * xsize;
+    out_y_arr[i] = double{y} * ysize * s.direction();
     ++i;
 
     if (i % 1024_z == 0_z) check_interrupt();
@@ -301,7 +296,7 @@ class CompactSwarm {
     // right next to previous) and sqrt(3) (the spacing of a hexagonal circle packing). Somewhere
     // in between is usually best to reduce visual artifacts, e.g. PHI or sqrt(2).
     constexpr auto skip = PHI; // value between 0 and 2
-    const auto skip_distance = both ? std::sqrt(1.0 + skip) : std::sqrt(3.0 - skip);
+    const auto skip_distance = both ? sqrt_(1_ed + skip) : sqrt_(3_ed - skip);
     const auto group0 = groups.begin();
     for (auto groupi = group0; groupi != groups.end(); ++groupi) {
       const auto penalty = penalty_for(groupi);
@@ -313,7 +308,7 @@ class CompactSwarm {
         // the plot and enqueue the regions between each of those dots. We don't place anything
         // from the other groups yet since their placements must account for the group penalties.
         if (groupi == group0) {
-          place_dot(*xi_1, 0.0, side);
+          place_dot(*xi_1, 0_ed, side);
           ++xi_1;  // so that we queue (xi_1, xi_2) instead of [xi_1, xi_2) below.
         }
 

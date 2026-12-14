@@ -18,6 +18,8 @@ BreakBeforeCloseBracketIf: true
 BreakBeforeCloseBracketLoop: true
 BreakBeforeCloseBracketSwitch: true
 BreakBeforeTemplateCloser: true
+IndentPPDirectives: BeforeHash
+PPIndentWidth: 1
 # BracketAlignmentStyle: BlockIndent
 AlignAfterOpenBracket: true
 AlignConsecutiveShortCaseStatements:
