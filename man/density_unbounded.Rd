@@ -86,6 +86,16 @@ Unbounded density estimator using \code{\link[stats:density]{stats::density()}}.
 Supports \link[=auto_partial]{automatic partial function application} with
 \link[=waiver]{waived arguments}.
 }
+\details{
+Use this estimator for distributions with no finite support bounds, such as
+a normal distribution. For a variable with a finite boundary, such as zero
+for a nonnegative measurement, \code{\link[=density_bounded]{density_bounded()}} can reduce boundary bias.
+
+In \code{\link[=stat_slab]{stat_slab()}}, the default \code{trim = TRUE} draws each group's estimate only
+over its observed range, which can make a continuous density look cut off.
+Use \code{stat_slab(density = "unbounded", trim = FALSE)} to show estimated tails
+beyond the sample range.
+}
 \examples{
 library(distributional)
 library(dplyr)
@@ -103,10 +113,8 @@ d
 # base::plot():
 plot(d)
 
-# here we'll use the same data as above, but pick either density_bounded()
-# or density_unbounded() (which is equivalent to stats::density()). Notice
-# how the bounded density (green) is biased near the boundary of the support,
-# while the unbounded density is not.
+# Compare the bounded estimate (orange) and unbounded estimate (green) with
+# the analytical beta density. Reflection reduces the downward bias near zero.
 data.frame(x) \%>\%
   ggplot() +
   stat_slab(

@@ -12,6 +12,16 @@
 #' Unbounded density estimator using [stats::density()].
 #' @template description-auto-partial-waivable
 #'
+#' @details
+#' Use this estimator for distributions with no finite support bounds, such as
+#' a normal distribution. For a variable with a finite boundary, such as zero
+#' for a nonnegative measurement, [density_bounded()] can reduce boundary bias.
+#'
+#' In [stat_slab()], the default `trim = TRUE` draws each group's estimate only
+#' over its observed range, which can make a continuous density look cut off.
+#' Use `stat_slab(density = "unbounded", trim = FALSE)` to show estimated tails
+#' beyond the sample range.
+#'
 #' @param x <[numeric]> Sample to compute a density estimate for.
 #' @param weights <[numeric] | [NULL]> Optional weights to apply to `x`.
 #' @param n <scalar [numeric]> The number of grid points to evaluate the density estimator at.
@@ -59,10 +69,8 @@
 #' # base::plot():
 #' plot(d)
 #'
-#' # here we'll use the same data as above, but pick either density_bounded()
-#' # or density_unbounded() (which is equivalent to stats::density()). Notice
-#' # how the bounded density (green) is biased near the boundary of the support,
-#' # while the unbounded density is not.
+#' # Compare the bounded estimate (orange) and unbounded estimate (green) with
+#' # the analytical beta density. Reflection reduces the downward bias near zero.
 #' data.frame(x) %>%
 #'   ggplot() +
 #'   stat_slab(
@@ -124,6 +132,19 @@ density_unbounded = auto_partial(name = "density_unbounded", function(
 #' Bounded density estimator using the reflection method.
 #' @template description-auto-partial-waivable
 #'
+#' @details
+#' Use this estimator for a variable with one or two finite support bounds.
+#' Reflection folds density beyond a finite bound back into the support. It can
+#' use an unbounded kernel such as the default Gaussian kernel. Supply known
+#' limits with `bounds`, such as `c(0, 1)` for proportions or `c(0, Inf)` for
+#' nonnegative measurements with no upper bound. The estimator infers `NA`
+#' bounds from the sample. Use [density_unbounded()] for a variable with no
+#' finite support bounds.
+#'
+#' In [stat_slab()], the default `trim = TRUE` draws each group's estimate only
+#' over its observed range. Set `trim = FALSE` to allow the slab to extend to
+#' the finite support bounds.
+#'
 #' @inheritParams density_unbounded
 #' @param bounds <length-2 [numeric]> Min and max bounds. If a bound is `NA`, then
 #' that bound is estimated from the data using the method specified by `bounder`.
@@ -158,10 +179,8 @@ density_unbounded = auto_partial(name = "density_unbounded", function(
 #' # base::plot():
 #' plot(d)
 #'
-#' # here we'll use the same data as above, but pick either density_bounded()
-#' # or density_unbounded() (which is equivalent to stats::density()). Notice
-#' # how the bounded density (green) is biased near the boundary of the support,
-#' # while the unbounded density is not.
+#' # Compare the bounded estimate (orange) and unbounded estimate (green) with
+#' # the analytical beta density. Reflection reduces the downward bias near zero.
 #' data.frame(x) %>%
 #'   ggplot() +
 #'   stat_slab(
