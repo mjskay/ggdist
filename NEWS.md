@@ -2,6 +2,9 @@
 
 Minor changes:
 
+* `overflow = "compress"` now accounts for the full height of the dots when
+  fitting dot stacks within the geometry (#207).
+
 * `geom_dots(layout = "swarm")` now re-centers contiguous clusters of dots
   around their mean y position. This makes the swarm more visually symmetrical,
   and particularly makes small, isolated clusters less likely to appear lopsided

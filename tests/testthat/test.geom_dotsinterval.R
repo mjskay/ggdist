@@ -342,6 +342,51 @@ test_that("overflow = compress works", {
   )
 })
 
+test_that("overflow = compress fits the tallest dot stack including its dots", {
+  grDevices::pdf(NULL, width = 8, height = 4)
+  on.exit(grDevices::dev.off())
+
+  p = ggplot(data.frame(x = dist_normal(0, 1)), aes(xdist = x)) +
+    stat_dots(quantiles = 250, binwidth = 0.5, overflow = "compress") +
+    geom_hline(yintercept = 0.9)
+  dots = layer_grob(p)[[1]]$children[[1]]
+  data = dots$datas[[1]]
+  rendered = grid::makeContent(dots)$children[[1]]
+  centers = as.numeric(rendered$y)
+  radius = min(centers) - data$y[[1]]
+
+  diameter = grid::convertUnit(unit(dots$binwidth * dots$dotsize, "native"),
+    "native", axisFrom = "x", axisTo = "y", typeFrom = "dimension", valueOnly = TRUE)
+  expect_equal(2 * radius, diameter)
+  expect_lte(max(centers) + radius, max(data$ymax) + 1e-7)
+})
+
+test_that("overflow = compress handles an exact fit for one dot", {
+  grDevices::pdf(NULL, width = 5, height = 5)
+  on.exit(grDevices::dev.off())
+  grid::grid.newpage()
+  grid::pushViewport(grid::viewport(xscale = 0:1, yscale = 0:1))
+
+  data = data.frame(
+    x = rep(c(0.2, 0.5, 0.8), each = 2), y = 0, ymin = 0, ymax = 0.25,
+    shape = 21L, colour = "black", fill = "black", alpha = 0.5, linewidth = 0.75,
+    linetype = 1L, family = "", group = 1L, side = "topright", justification = 0,
+    scale = 1
+  )
+  counts = NULL
+  guide = function(limits, ...) {
+    counts <<- limits
+    grid::nullGrob()
+  }
+  dots = dots_grob(data, "x", "y", dotsize = 1, binwidth = 0.25,
+    overflow = "compress", orientation = "horizontal", subguide = guide,
+    make_points_grob = make_points_grob)
+  rendered = grid::makeContent(dots)$children[[1]]
+
+  expect_equal(as.numeric(rendered$y), rep(0.125, nrow(data)))
+  expect_equal(counts, c(0, 1))
+})
+
 test_that("bar layout works", {
   skip_if_no_vdiffr()
 

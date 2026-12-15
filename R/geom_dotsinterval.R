@@ -80,6 +80,15 @@ makeContent.dots_grob = function(x) {
     binwidth = convertUnit(binwidth, "native", axisFrom = x, typeFrom = "dimension", valueOnly = TRUE)
   }
 
+  bin_dotplot = function(d) {
+    bin_dots(
+      d$x, d$y,
+      binwidth = binwidth, heightratio = heightratio, stackratio = stackratio,
+      overlaps = overlaps,
+      layout = layout, side = d$side[[1]], orientation = orientation
+    )
+  }
+
   if (length(binwidth) == 2) {
     # if bin width has length 2, it specifies a desired bin width range
     user_min_binwidth = min(binwidth)
@@ -109,6 +118,25 @@ makeContent.dots_grob = function(x) {
           s = user_min_binwidth / binwidth
           dotsize = dotsize * s
           stackratio = stackratio / s
+
+          # Keep the requested dot diameter and fit the space between centers.
+          dot_height = binwidth * heightratio / stackratio
+          spacing_scale = min(1, map_dbl_(datas, function(d) {
+            available_height = max(d[[ymax]] - d[[ymin]]) - dot_height
+            if (available_height < -4 * .Machine$double.eps * dot_height) return(1)
+
+            offsets = bin_dotplot(d)[[y]] - d[[y]]
+            stack_height = switch_side(d$side[[1]], orientation,
+              topright = max(offsets) - dot_height/2,
+              bottomleft = -min(offsets) - dot_height/2,
+              both = 2 * max(abs(offsets))
+            )
+            if (stack_height <= 0) 1 else available_height / stack_height
+          }))
+          # An exact fit leaves no space between centers, but bin_dots() divides by stackratio.
+          spacing_scale = max(spacing_scale, .Machine$double.eps)
+          heightratio = heightratio * spacing_scale
+          stackratio = stackratio * spacing_scale
         },
         warn = {
           cli_warn(
@@ -146,13 +174,7 @@ makeContent.dots_grob = function(x) {
 
   # now, draw all the dotplots using the same bin width
   dot_grobs = lapply(datas, function(d) {
-    # bin the dots
-    dot_positions = bin_dots(
-      d$x, d$y,
-      binwidth = binwidth, heightratio = heightratio, stackratio = stackratio,
-      overlaps = overlaps,
-      layout = layout, side = d$side[[1]], orientation = orientation
-    )
+    dot_positions = bin_dotplot(d)
 
     # ensure a consistent spatial drawing order, so that which dot overlaps which
     # is determined by their relative positions in space, not in the data
@@ -217,7 +239,7 @@ makeContent.dots_grob = function(x) {
         guide_height = max(d[[ymax]] - d[[y]], d[[y]] - d[[ymin]])
         direction = switch_side(d$side, orientation, topright = 1, bottomleft = -1, both = 1)
         both_adjust = if (d$side == "both") 2 else 1
-        max_count = guide_height / binwidth / heightratio * both_adjust + 1 - 1/stackratio
+        max_count = (guide_height * both_adjust - dot_height) / (binwidth * heightratio) + 1
 
         # construct a viewport such that the guide drawn in this viewport
         # will have its data values at the correct locations
