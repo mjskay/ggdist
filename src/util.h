@@ -454,9 +454,9 @@ inline auto advance_to_at_least(C& container, It it, V&& min_value, Comp&& comp 
 template<typename C, typename It>
 auto split_before(C& source, const It hi) -> C {
   if (hi == source.begin()) return {};
-  const It end = source.end();
-  auto dest = std::exchange(source, C(std::make_move_iterator(hi), std::make_move_iterator(end)));
-  dest.erase(hi, end);
+  auto dest = C{std::make_move_iterator(hi), std::make_move_iterator(source.end())};
+  source.erase(hi, source.end());
+  std::swap(source, dest);
   return dest;
 }
 
