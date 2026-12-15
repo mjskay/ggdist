@@ -105,6 +105,19 @@ Bounded density estimator using the reflection method.
 Supports \link[=auto_partial]{automatic partial function application} with
 \link[=waiver]{waived arguments}.
 }
+\details{
+Use this estimator for a variable with one or two finite support bounds.
+Reflection folds density beyond a finite bound back into the support. It can
+use an unbounded kernel such as the default Gaussian kernel. Supply known
+limits with \code{bounds}, such as \code{c(0, 1)} for proportions or \code{c(0, Inf)} for
+nonnegative measurements with no upper bound. The estimator infers \code{NA}
+bounds from the sample. Use \code{\link[=density_unbounded]{density_unbounded()}} for a variable with no
+finite support bounds.
+
+In \code{\link[=stat_slab]{stat_slab()}}, the default \code{trim = TRUE} draws each group's estimate only
+over its observed range. Set \code{trim = FALSE} to allow the slab to extend to
+the finite support bounds.
+}
 \examples{
 library(distributional)
 library(dplyr)
@@ -122,10 +135,8 @@ d
 # base::plot():
 plot(d)
 
-# here we'll use the same data as above, but pick either density_bounded()
-# or density_unbounded() (which is equivalent to stats::density()). Notice
-# how the bounded density (green) is biased near the boundary of the support,
-# while the unbounded density is not.
+# Compare the bounded estimate (orange) and unbounded estimate (green) with
+# the analytical beta density. Reflection reduces the downward bias near zero.
 data.frame(x) \%>\%
   ggplot() +
   stat_slab(
