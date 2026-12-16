@@ -18,6 +18,8 @@ Internal changes:
 
 Bug fixes:
 
+* `curve_interval()` now handles a single draw when computing mean halfspace
+  depth (#173).
 * `geom_lineribbon()` draw order now uses `median()` instead of `mean()` to
   determine order from the `order` aesthetic to be robust to infinities 
   (#255; thanks @damonbayer).

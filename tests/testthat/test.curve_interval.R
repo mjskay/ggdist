@@ -151,6 +151,26 @@ test_that("basic cases on single curve work", {
   expect_equal(curve_interval(posterior::draws_of(y_rvar), .width = c(.95, 0, 1)), select(ref, -x, .value = y))
 })
 
+test_that("curve_interval works with a single draw", {
+  skip_if_not_installed("posterior")
+
+  for (y in list(2, c(2, 5))) {
+    result = curve_interval(matrix(y, nrow = 1))
+    expect_equal(result$.value, y)
+    expect_equal(result$.lower, y)
+    expect_equal(result$.upper, y)
+    expect_equal(result$.actual_width, rep(1, length(y)))
+  }
+
+  data = data.frame(x = c(1, 3), y = c(2, 5))
+  result = curve_interval(data, y, .along = x)
+  expect_equal(result$x, data$x)
+  expect_equal(result$y, data$y)
+  expect_equal(result$.lower, data$y)
+  expect_equal(result$.upper, data$y)
+  expect_equal(result$.actual_width, c(1, 1))
+})
+
 test_that("basic cases on multiple variables", {
   skip_if_not_installed("posterior")
 
