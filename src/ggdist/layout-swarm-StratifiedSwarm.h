@@ -30,12 +30,9 @@ namespace ggdist::layout::swarm {
 /// `Rcpp::NumericVector`.
 template<typename Doubles>
 class StratifiedSwarm {
-  // CONSTANTS -----------------------------------------------------------------------------------
-  static constexpr double eps = relative_eps(1.0);
-
   // TYPES ---------------------------------------------------------------------------------------
   /// A single row of placed dots
-  using Row = std::set<double>;
+  using Row = std::set<EpsDouble>;
   /// Rows of placed dots
   using Rows = std::deque<Row>;
   /// Iterator to a single row
@@ -94,17 +91,17 @@ class StratifiedSwarm {
   std::ptrdiff_t i = 0_z;
 
   /// 1 / number of strata per dot height
-  const double one_over_strata = 1.0 / strata;
+  const EpsDouble one_over_strata = 1_ed / strata;
 
   /// Signed row (stratum) height
   /// Height of a single fractional row (ysize / strata) times the direction of plotting.
   /// Positive if `side == TOP`, negative if `side == BTM`.
-  const double row_height = ysize * one_over_strata * side.direction();
+  const EpsDouble row_height = ysize * one_over_strata * side.direction();
 
   /// Normalized x positions of unplaced dots in the group we are currently placing
   /// Input x values are divided by `xsize` prior to running the placement algorithm to simplify
   /// distance calculations.
-  std::deque<double> unplaced = {};
+  std::deque<EpsDouble> unplaced = {};
 
   /// Rows of dots
   /// Contains the normalized x position of each placed dot in each row.
@@ -133,7 +130,7 @@ class StratifiedSwarm {
   /// that a dot could be placed at in this row after `x` is placed
   /// @returns `true` if the dot was placed successfully
   template<Direction d>
-  auto try_place_dot(const double x, const RowIt target_rowi, double& min_next_x) -> bool {
+  auto try_place_dot(const EpsDouble x, const RowIt target_rowi, EpsDouble& min_next_x) -> bool {
     auto x_insert_loc = target_rowi->end();
 
     // check +/- (strata - 1) rows from the target row to see if the dot overlaps an existing dot
@@ -144,7 +141,7 @@ class StratifiedSwarm {
 
       const auto rows_from_target = std::abs(test_rowi - target_rowi);
       const auto y_offset = rows_from_target * one_over_strata;
-      const auto x_distance = std::sqrt(1 - sq(y_offset)) - eps;
+      const auto x_distance = sqrt_(1_ed - sq(y_offset));
 
       auto next_xi = test_rowi->upper_bound(x);
       if (next_xi != test_rowi->end()) {
@@ -171,9 +168,9 @@ class StratifiedSwarm {
 
     // Place dot
     target_rowi->insert(x_insert_loc, x);
-    min_next_x = x + negate_if<d == REV>(1.0 - eps);
-    out_x_arr[i] = x * xsize;
-    out_y_arr[i] = (target_rowi - origin_rowi) * row_height;
+    min_next_x = x + negate_if<d == REV>(1_ed);
+    out_x_arr[i] = double{x} * xsize;
+    out_y_arr[i] = double{(target_rowi - origin_rowi) * row_height};
     ++i;
 
     if (i % 1024_z == 0_z) check_interrupt();
@@ -201,7 +198,7 @@ class StratifiedSwarm {
   auto place_row() -> bool {
     if (unplaced.empty()) return false;
 
-    constexpr auto min_x = d == FWD ? -INF : INF;
+    constexpr auto min_x = EpsDouble{d == FWD ? -INF : INF};
     auto min_next_x = std::array{min_x, min_x};
     auto row_offset = std::array{row_num, -row_num};
 
@@ -259,10 +256,9 @@ class StratifiedSwarm {
       // we divide by xsize here so that all the distance calculations for checking
       // overlaps can be done in standardized units of 1 dot diameter, then we
       // multiply final positions by xsize and ysize before final output.
-      unplaced.clear();
-      for (const auto x : xs) unplaced.emplace_back(x / xsize);
+      for (const auto x : xs) unplaced.emplace_back(EpsDouble{x / xsize});
 
-      // place dots in rows, alternating direction (but also ensuring every strata-th row alternates)
+      // place dots in rows, alternating direction (but also ensure every strata-th row alternates)
       while (
         place_rows<FWD>(strata) &&
         place_rows<REV>(strata)
