@@ -123,7 +123,7 @@ class CompactSwarm {
   // FIELDS ---------------------------------------------------------------------------------
  private:
   // Inputs
-  /// List of unnormalized x values for in each group.
+  /// List of unnormalized x values in each group.
   const std::vector<Doubles>& xs_list;
   /// Size of dots in the x dimension.
   const double xsize;
@@ -173,7 +173,7 @@ class CompactSwarm {
   Frontier frontier[2] = {};
 
   /// Priority queue of regions to search for the lowest dot to place next.
-  std::priority_queue<Unplaced, std::vector<Unplaced>, std::greater<Unplaced>> next_unplaced;
+  std::priority_queue<Unplaced, std::vector<Unplaced>, std::greater<Unplaced>> next_unplaced = {};
 
   // PRIVATE METHODS -----------------------------------------------------------------------------
  private:

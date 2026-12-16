@@ -13,10 +13,31 @@
 namespace ggdist::layout::swarm {
 
 /// A frontier of placed dots on one side of the plot.
-/// Efficiently stores the dots along the top of the plot via `insert()` and supports searching
-/// for dots in the frontier that intersect a new dot via `slices_intersecting()`.
+/// Efficiently stores dots along the top edge of a dotplot via `insert()` and supports searching
+/// for dots in the frontier that intersect a new dot via `slices_intersecting()`. Compares values
+/// using episilon equivalence (via EpsEquivalent<double>).
+///
+/// The `Frontier` is split into `Top`s and `Branch`es. A `Top` is a single dot that is above all
+/// other dots within 1 binwidth. Each `Top` has a left and right `Branch`, containing all dots
+/// in the frontier that the top overlaps, or which is overlapped by a dot the top overlaps.
+/// Branches are stored in increasing order of `y` height. Interior dots (which have no upper
+/// portion exposed) may be dropped.
+///
+///
+///                 tops[i].branch[REV].end() - 1╶╮   [■] -- tops[i]
+///                 tops[i].branch[REV].begin()╶╌╮╎  ╔═╩═╗
+///                                              ╎╰ (●) (●) ----- tops[i].branch[FWD].end() - 1
+///                        tops[i - 1] -- [■]    ╎  ╱ ○ ○ ╲
+///                                      ╔═╩═╗   ╎ ● ○ ○ ○ ●  ---
+///                                     (●) (●)  ╵╱ ○ ○ ○ ○ ╲
+///               tops[i - 2] -- [■]    ╱ ○ ○ ╲  ● ○ ○ ○ ○ ○ ● -- tops[i].branch[FWD].begin()
+///                             ╔═╩═╗  ● ○ ○ ○ ● ○ ○ ○ ○ ○ ○ ○ ╮
+///                            (●) (●)╱  ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ ├╌ dots fully covered by a dot in
+///                            ╱ ○ ○ ● ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ │  the frontier are not guaranteed
+///                           ●  ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ ╯  to be kept in a branch
 class Frontier {
   // CONSTANTS -----------------------------------------------------------------------------------
+  /// Comparison functor for std::greater{} (when FWD) or std::less{} (when REV).
   template<Direction d, typename T = EpsDouble>
   static constexpr auto greater_ = std::conditional_t<d == FWD, std::greater<T>, std::less<T>>{};
 
@@ -38,11 +59,13 @@ class Frontier {
     }
   };
 
-  /// One branch of dots in the frontier in the same x direction and in decreasing y order.
+  /// One branch of dots in the frontier in decreasing y order and either increasing or decreasing
+  /// order of `x` (depending on if it is the `REV` or `FWD` branch of its top).
   using Branch = std::vector<Dot>;
 
   /// A dot in the frontier with no overlapping dots above it.
   struct Top {
+    /// Location of the dot.
     Dot dot;
     /// Branches of dots along the frontier under this top dot to the right and left.
     /// Branches have the following invariants:
@@ -51,7 +74,7 @@ class Frontier {
     ///  - branch[REV] is in increasing order of `x`.
     /// This ensures the last element of a branch is always the dot in that branch closest to the
     /// top (`dot`), and that growing a branch can be done efficiently by pushing the top `dot`
-    /// onto the end of a branch.
+    /// onto the end of one of its branches.
     Branch branch[2];
   };
 
@@ -62,7 +85,7 @@ class Frontier {
   // FIELDS -----------------------------------------------------------------------------
  private:
   /// Dots along the top edge of the frontier ordered by their normalized x value.
-  Tops tops;
+  Tops tops = {};
 
   // PRIVATE METHODS -----------------------------------------------------------------------------
  private:
@@ -96,11 +119,11 @@ class Frontier {
       //                                                 top (new)
       //      x  ------------------------------------->  [x]
       //      .                                           ╚═╗
-      //      .[■] atop[d] -----------------------------> .(○) top.branch[d].end() - 1
+      //      .[■] atop[d] -----------------------------> .(●) top.branch[d].end() - 1
       //      . ╚═╗                                       .  ╲
-      //      .  (○) atop[d]->branch[d].end() - 1 -------->   ○
+      //      .  (●) atop[d]->branch[d].end() - 1 -------->   ●
       //      .    ╲                                      .    ╲
-      //      .     ○  ------------------------------------->   ○
+      //      .     ●  ------------------------------------->   ●
       //      .      ╲                                    .      ╲
       //      .       ● atop[d]->branch[d].begin()  ---------->   ● top.branch[d].begin()
       atop[d]->branch[d].push_back(atop[d]->dot);
@@ -113,13 +136,13 @@ class Frontier {
       //      .                                      ╎
       // [■] atop[!d]                                ╎
       //  ╚═╗ .                                      ╎
-      //   (○) atop[!d]->branch[d].end() - 1         ╎
+      //   (●) atop[!d]->branch[d].end() - 1         ╎
       //     ╲.                                      ╎      top (new)
-      //      ○ first_doti_at_or_above_x             ╰--->  [x]
+      //      ● first_doti_at_or_above_x             ╰--->  [x]
       //      .╲                                             ╚═╗
-      //      . ○ first_doti_at_or_above_x - 1  -----------> .(○) top.branch[d].end() - 1
+      //      . ● first_doti_at_or_above_x - 1  -----------> .(●) top.branch[d].end() - 1
       //      .  ╲                                           .  ╲
-      //      .   ○  ---------------------------------------->   ○
+      //      .   ●  ---------------------------------------->   ●
       //      .    ╲                                         .    ╲
       //      .     ● atop[!d]->branch[d].begin()  ------------>   ● top.branch[d].begin()
       auto first_doti_at_or_above_x = first_at_or_above<d>(atop[!d]->branch[d], x);
