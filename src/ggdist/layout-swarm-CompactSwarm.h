@@ -1,6 +1,10 @@
 #pragma once
 
-#include "../util.h"
+#include "../util/EpsEquivalent.h"
+#include "../util/TiebreakMin.h"
+#include "../util/unimodal_min.h"
+#include "../util/util.h"
+#include "layout-Side.h"
 #include "layout-swarm-Frontier.h"
 
 #include <algorithm>
@@ -12,8 +16,6 @@
 #include <vector>
 
 namespace ggdist::layout::swarm {
-
-// compact swarm layout --------------------------------------------------------------
 
 /// Stackable compact swarm layout
 ///
@@ -346,7 +348,7 @@ class CompactSwarm {
           // split the interval into separate unplaced regions in the queue, because whenever one
           // dot in that interval is placed we will tend to need to eject and re-calculate the
           // lowest height of all of the other unplaced regions in that interval. Instead, we remove
-          // placed dots in that interval until it has a small number (<= narrow_split_size) dots
+          // placed dots in that interval until it has a small number (<= narrow_split_size) of dots
           // left, then go back to splitting it.
           const auto [xi_1_new, xi_2_new] = remove_gap(u.xi_1, xi_new, xi_new + 1_z, u.xi_2);
           queue_region(xi_1_new, xi_2_new, u.penalty);

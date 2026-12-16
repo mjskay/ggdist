@@ -1,19 +1,20 @@
 #pragma once
 
-#include "../util.h"
+#include "../util/EpsEquivalent.h"
+#include "../util/util.h"
+#include "layout-Side.h"
 
-#include <array>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <deque>
 #include <functional>
 #include <iterator>
 #include <set>
+#include <utility>
 #include <vector>
 
 namespace ggdist::layout::swarm {
-
-// stratified swarm layout --------------------------------------------------------------
 
 /// Stratified variation of compact swarm layout
 ///

@@ -1,4 +1,5 @@
-#include "util.h"
+#include "util/EpsEquivalent.h"
+#include "util/util.h"
 
 #include <Rcpp.h>
 

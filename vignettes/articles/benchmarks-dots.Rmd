@@ -141,5 +141,6 @@ df_bw |>
   ggplot(aes(y = layout, x = median, color = factor(binwidth), shape = interaction(side, span))) +
   geom_swarm(group = NA, binwidth = unit(c(1.5, 4), "mm")) +
   scale_shape_discrete() +
-  bench::scale_x_bench_time(base = NULL)
+  bench::scale_x_bench_time(base = NULL) +
+  coord_cartesian(xlim = c(0, .4))
 ```
