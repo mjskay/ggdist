@@ -28,6 +28,8 @@ Bug fixes:
   base `{ggplot2}` scales, the default palette for (e.g.) 
   `scale_point_color_continuous()` can be set via 
   `theme(palette.point_color.continuous = ...)`. This also fixes #263.
+* Constant slab opacity is applied to the combined fill and outline on devices
+  that support alpha masks and compositing (#260).
 
 
 # ggdist 3.3.3
