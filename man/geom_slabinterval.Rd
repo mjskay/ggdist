@@ -215,6 +215,11 @@ vertical orientations, dodging (via the \code{position} argument), and relative 
 corresponding intervals.
 }
 \details{
+When a filled slab has an outline and a single opacity, graphics devices that
+support alpha masks and compositing apply that opacity to the completed slab.
+Slabs with varying opacity and other graphics devices apply opacity to the
+fill and outline separately.
+
 \code{\link[=geom_slabinterval]{geom_slabinterval()}} is a flexible meta-geom that you can use directly or through a variety of "shortcut"
 geoms that represent useful combinations of the various parameters of this geom. In many cases you will want to
 use the shortcut geoms instead as they create more useful mnemonic primitives, such as eye plots,

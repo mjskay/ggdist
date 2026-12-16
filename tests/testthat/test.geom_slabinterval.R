@@ -115,6 +115,26 @@ test_that("alpha channel in fill colors works", {
 
 
 
+test_that("constant slab opacity is applied to the combined fill and outline", {
+  skip_if(getRversion() < "4.2.0")
+  skip_if_not_installed("ragg")
+  capture = ragg::agg_capture(480, 240, background = "white")
+  on.exit(grDevices::dev.off())
+  capabilities = grDevices::dev.capabilities(c("masks", "compositing"))
+  skip_if(!"alpha" %in% capabilities$masks || !"over" %in% capabilities$compositing)
+
+  p = ggplot(tibble(mean = 0, sd = 1), aes(xdist = distributional::dist_normal(mean, sd))) +
+    stat_slab(fill = "firebrick", colour = "black", slab_alpha = 0.6, slab_linewidth = 3) +
+    theme_void()
+  print(p)
+
+  # No channel of a single 60% opaque slab on white should be darker than 40%.
+  darkest = min(grDevices::col2rgb(unique(as.vector(capture()))))
+  expect_gte(darkest, 101L)
+  expect_lte(darkest, 103L)
+})
+
+
 # side, justification, and scale can vary ---------------------------------
 
 test_that("side and justification can vary", {

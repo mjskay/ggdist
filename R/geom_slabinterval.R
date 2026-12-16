@@ -122,6 +122,8 @@ draw_slabs = function(
   # must group within both group and y for the polygon and path drawing functions to work
   slab_grobs = dlply_(s_data, c("group", "na_thickness_group", y), function(d) {
     d = d[order(d[[x]]),]
+    opacity = slab_group_opacity(d)
+    if (!is.null(opacity)) d$alpha = 1
 
     slab_grob = if (!is.null(d$fill) && !all(is.na(d$fill))) {
       # only bother drawing the slab if it has some fill colour to it
@@ -143,7 +145,7 @@ draw_slabs = function(
       )
     }
 
-    if (!is.null(d$colour) && !all(is.na(d$colour))) {
+    slab = if (!is.null(d$colour) && !all(is.na(d$colour))) {
       # we have an outline to draw around the outside of the slab:
       # the definition of "outside" depends on the value of `side`:
       side = d$side[[1]]
@@ -171,6 +173,11 @@ draw_slabs = function(
     } else {
       slab_grob
     }
+
+    if (is.null(opacity)) return(slab)
+    # Composite the fill and outline before applying their shared opacity.
+    mask = grid::as.mask(grid::rectGrob(gp = grid::gpar(col = NA, fill = alpha("black", opacity))))
+    grid::groupGrob(grid::gTree(children = slab), vp = grid::viewport(mask = mask))
   })
 
   subguide_fun = match_function(subguide, "subguide_")
@@ -214,6 +221,18 @@ draw_slabs = function(
   )
 
   c(slab_grobs, subguide_grobs)
+}
+
+
+slab_group_opacity = function(data) {
+  opacity = unique(data$alpha)
+  if (getRversion() < "4.2.0" || length(opacity) != 1 || is.na(opacity) ||
+    opacity <= 0 || opacity >= 1 || all(is.na(data$fill)) || all(is.na(data$colour))) {
+    return(NULL)
+  }
+
+  capabilities = grDevices::dev.capabilities(c("masks", "compositing"))
+  if ("alpha" %in% capabilities$masks && "over" %in% capabilities$compositing) opacity
 }
 
 
@@ -358,6 +377,11 @@ transform_size = function(size, size_domain, size_range) {
 #' eye plots, half-eye plots, CCDF barplots, and point+multiple interval plots, and supports both horizontal and
 #' vertical orientations, dodging (via the `position` argument), and relative justification of slabs with their
 #' corresponding intervals.
+#'
+#' When a filled slab has an outline and a single opacity, graphics devices that
+#' support alpha masks and compositing apply that opacity to the completed slab.
+#' Slabs with varying opacity and other graphics devices apply opacity to the
+#' fill and outline separately.
 #'
 #' [geom_slabinterval()] is a flexible meta-geom that you can use directly or through a variety of "shortcut"
 #' geoms that represent useful combinations of the various parameters of this geom. In many cases you will want to
