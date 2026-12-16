@@ -29,7 +29,7 @@ constexpr auto operator""_uz(unsigned long long n) -> std::size_t{
 
 // meta-programming -------------------------------------------------------------------
 
-/// std::is_constant_evaluated() from c++20
+/// std::is_constant_evaluated() from C++20
 constexpr auto is_constant_evaluated() noexcept -> bool {
 #if defined(__cpp_lib_is_constant_evaluated) && __cpp_lib_is_constant_evaluated >= 201811L
   return std::is_constant_evaluated();
@@ -47,8 +47,8 @@ constexpr auto is_constant_evaluated() noexcept -> bool {
 // math ---------------------------------------------------------------------------
 
 /// square a value
-template<typename V>
-constexpr auto sq(const V x) noexcept(noexcept(x * x)) -> V {
+template<typename T>
+constexpr auto sq(const T x) noexcept(noexcept(x * x)) -> T {
   return x * x;
 }
 
@@ -102,6 +102,8 @@ constexpr auto sqrt_(const T x) -> T {
   return std::sqrt(x);
 }
 
+// epsilon equivalence ---------------------------------------------------------------------
+
 /// Relative epsilon for a single value
 template<typename Numeric>
 constexpr auto relative_eps(const Numeric x) -> Numeric {
@@ -115,8 +117,6 @@ constexpr auto comparative_eps(const Numeric x, const Numeric y) -> Numeric {
   return relative_eps(std::max({abs_(x), abs_(y), static_cast<Numeric>(1)}));
 }
 static_assert(comparative_eps(0.5, -0.75) == relative_eps(1.0));
-
-// comparison ---------------------------------------------------------------------
 
 /// Numeric type that compares equivalent to other values within relative epsilon
 /// @tparam T A numeric type (e.g. `double`)
@@ -251,12 +251,6 @@ template<typename C>
 using container_ssize_t =
   std::common_type_t<std::ptrdiff_t, std::make_signed_t<decltype(std::declval<C>().size())>>;
 
-/// Signed size of a container (from C++20)
-template<typename C>
-constexpr auto ssize_(const C& container) -> container_ssize_t<C> {
-  return static_cast<container_ssize_t<C>>(container.size());
-}
-
 /// Signed sum of sizes of a container of containers
 template<typename Cs>
 constexpr auto sum_sizes(const Cs& containers) -> container_ssize_t<typename Cs::value_type> {
@@ -265,7 +259,7 @@ constexpr auto sum_sizes(const Cs& containers) -> container_ssize_t<typename Cs:
   return n;
 }
 
-/// Remove gap between two intervals
+/// Remove gap between two intervals in a container.
 /// Given iterators `x_0 <= x_n <= y_0 <= y_n` representing intervals `[x_0, x_n)` and `[y_0, y_n)`
 /// with a (possible) gap between them, remove the gap `[x_n, y_0)` and return lower and upper
 /// bounds of the combined interval. Removal is done by moving the smaller interval to be adjacent
@@ -290,6 +284,22 @@ constexpr auto remove_gap(const It x_0, const It x_n, const It y_0, const It y_n
   }
 }
 
+/// Split a container before a location, returning the first half and leaving the second half.
+/// Splits `source`, returning the lower half, `[source.begin(), loc)`, by RVO and leaving
+/// `[loc, source.end())` in `source`. The newly returned container is actually the old container
+/// with `[hi, source.end())` removed (since this is efficient on vectors of trivially destructable
+/// objects) and the source container is swapped with a new container that has `[hi, source.end())`
+/// copied into it.
+template<typename C, typename It>
+auto split_before(C& source, const It hi) -> C {
+  if (hi == source.begin()) return {};
+  auto dest = C{std::make_move_iterator(hi), std::make_move_iterator(source.end())};
+  source.erase(hi, source.end());
+  std::swap(source, dest);
+  return dest;
+}
+
+/// Lightweight representation of a slice `[lo, hi)` on a container.
 template<typename It>
 struct Slice {
   It lo;
@@ -311,31 +321,14 @@ struct Slice {
 // These helpers allow us to write the core stratified swarm placement methods in a way that
 // is agnostic to whether we are iterating forward or backward through the candidate dots.
 
-/// begin iterator for forward or reverse iteration
-/// @tparam reverse iterate in reverse?
-/// @tparam C container type
-/// @param container object to iterate over
-template<bool reverse, typename C>
-constexpr auto begin_(C& container) {
-  if constexpr (reverse) {
-    return container.rbegin();
-  } else {
-    return container.begin();
-  }
-}
-
-/// end iterator for forward or reverse iteration
-/// @tparam reverse iterate in reverse?
-/// @tparam C container type
-/// @param container object to iterate over
-template<bool reverse, typename C>
-constexpr auto end_(C& container) {
-  if constexpr (reverse) {
-    return container.rend();
-  } else {
-    return container.end();
-  }
-}
+/// Direction of iteration.
+enum Direction : bool {
+  FWD = false,
+  REV = true
+};
+constexpr auto operator!(const Direction direction) -> Direction {
+  return static_cast<Direction>(!static_cast<bool>(direction));
+};
 
 /// Is `It` a reverse iterator?
 template<typename It, typename = std::void_t<>>
@@ -364,6 +357,32 @@ static_assert(!is_const_iterator_v<std::vector<double>::iterator>);
 static_assert(!is_const_iterator_v<std::vector<double>::reverse_iterator>);
 static_assert(is_const_iterator_v<std::vector<double>::const_iterator>);
 static_assert(is_const_iterator_v<std::vector<double>::const_reverse_iterator>);
+
+/// begin iterator for forward or reverse iteration
+/// @tparam reverse iterate in reverse?
+/// @tparam C container type
+/// @param container object to iterate over
+template<Direction reverse, typename C>
+constexpr auto begin_(C& container) {
+  if constexpr (reverse) {
+    return container.rbegin();
+  } else {
+    return container.begin();
+  }
+}
+
+/// end iterator for forward or reverse iteration
+/// @tparam reverse iterate in reverse?
+/// @tparam C container type
+/// @param container object to iterate over
+template<Direction reverse, typename C>
+constexpr auto end_(C& container) {
+  if constexpr (reverse) {
+    return container.rend();
+  } else {
+    return container.end();
+  }
+}
 
 /// Erase an element from a container via a (possibly reversed) iterator
 /// @tparam C container type
@@ -397,7 +416,7 @@ constexpr auto negate_if(const V value) -> V {
 /// @param a first value
 /// @param b second value
 /// @returns minimum (or maximum) of `a` and `b`
-template<bool reverse, typename V>
+template<Direction reverse, typename V>
 constexpr auto min_(const V& a, const V& b) -> const V& {
   if constexpr (reverse) {
     return std::max<V>(a, b);
@@ -445,41 +464,15 @@ inline auto advance_to_at_least(C& container, It it, V&& min_value, Comp&& comp 
   }
 }
 
-/// Split a container before a location, returning the first half and leaving the second half.
-/// Splits `source`, returning the lower half, `[source.begin(), loc)`, by RVO and leaving
-/// `[loc, source.end())` in `source`. The newly returned container is actually the old container
-/// with `[hi, source.end())` removed (since this is efficient on vectors of trivially destructable
-/// objects) and the source container is swapped with a new container that has `[hi, source.end())`
-/// copied into it.
-template<typename C, typename It>
-auto split_before(C& source, const It hi) -> C {
-  if (hi == source.begin()) return {};
-  auto dest = C{std::make_move_iterator(hi), std::make_move_iterator(source.end())};
-  source.erase(hi, source.end());
-  std::swap(source, dest);
-  return dest;
-}
-
-// iteration direction -----------------------------------------
-
-/// Direction of iteration.
-enum Direction : bool {
-  FWD = false,
-  REV = true
-};
-constexpr auto operator!(const Direction direction) -> Direction {
-  return static_cast<Direction>(!static_cast<bool>(direction));
-};
-
 // dotplot side ------------------------------------------------
 
 /// One side of a dotplot.
 /// Lightweight representation of a single side of a dotplot (does not represent "both", which
 /// is converted to TOP) with conversion to other types:
-/// | Side | bool  | int | .direction() |
-/// |------|-------|-----|--------------|
-/// | TOP  | false | 0   |  1.0         |
-/// | BTM  | true  | 1   | -1.0         |
+/// | Side | bool  | int | .sign() |
+/// |------|-------|-----|---------|
+/// | TOP  | false | 0   |  1.0    |
+/// | BTM  | true  | 1   | -1.0    |
 struct Side {
   bool bottom;
 
@@ -489,22 +482,22 @@ struct Side {
   ///           1 | TOP                          |
   ///           0 | TOP                          |
   ///          -1 | BTM                          |
-  /// direction() and from_signed() are purposely not inverses: from_signed() converts "both" to
+  /// sign() and from_signed() are purposely not inverses: from_signed() converts "both" to
   /// "top" because Side only ever represents a single side.
-  template<typename Numeric>
-  static constexpr auto from_signed(const Numeric sign) noexcept(noexcept(sign <= -1)) -> Side {
-    return {sign <= -1};
+  template<typename T>
+  static constexpr auto from_signed(const T sign) noexcept(noexcept(sign <= T{-1})) -> Side {
+    return {sign <= T{-1}};
   }
 
   constexpr operator bool() const noexcept {
     return bottom;
   }
 
-  /// Direction.
-  /// side | .direction() |
-  ///  TOP |          1.0 |
-  ///  BTM |         -1.0 |
-  constexpr auto direction() const noexcept -> int {
+  /// Sign of this side.
+  /// side | .sign() |
+  ///  TOP |     1.0 |
+  ///  BTM |    -1.0 |
+  constexpr auto sign() const noexcept -> int {
     return 1 - bottom * 2;
   }
 

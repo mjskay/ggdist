@@ -96,7 +96,7 @@ class StratifiedSwarm {
   /// Signed row (stratum) height
   /// Height of a single fractional row (ysize / strata) times the direction of plotting.
   /// Positive if `side == TOP`, negative if `side == BTM`.
-  const EpsDouble row_height = ysize * one_over_strata * side.direction();
+  const EpsDouble row_height = ysize * one_over_strata * side.sign();
 
   /// Normalized x positions of unplaced dots in the group we are currently placing
   /// Input x values are divided by `xsize` prior to running the placement algorithm to simplify

@@ -280,7 +280,7 @@ class CompactSwarm {
 
     // output the non-normalized x and y positions
     out_x_arr[i] = double{x} * xsize;
-    out_y_arr[i] = double{y} * ysize * s.direction();
+    out_y_arr[i] = double{y} * ysize * s.sign();
     ++i;
 
     if (i % 1024_z == 0_z) check_interrupt();
