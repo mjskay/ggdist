@@ -317,8 +317,9 @@ halfspace_depth = function(x) {
       # with only 1 x value, but that's fine because we can just fall back to the
       # mhd method, which will be equivalent when n = 1
 
-      # draws x depth matrix
+      # keep the draw dimension even when apply() returns a vector
       pointwise_depths = apply(draws, 2, halfspace_depth)
+      dim(pointwise_depths) = dim(draws)
       # mean depth of each draw
       draw_depth = rowMeans(pointwise_depths, na.rm = na.rm)
     } else { # band depth using fbplot
