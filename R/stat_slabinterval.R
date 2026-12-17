@@ -337,14 +337,14 @@ compute_interval_slabinterval = function(
 #' see the outlines).
 #' @param expand <[logical]> For sample data, should the slab be expanded to the limits of the scale? Default `FALSE`.
 #' Can be a length-two logical vector to control expansion to the lower and upper limit respectively.
-#' @param limits <length-2 [numeric]> Manually-specified limits for the slab, as
-#' a vector of length two. These limits are combined with those computed based on
-#' `p_limits` as well as the limits defined by the scales of the plot to
-#' determine the limits used to draw the slab functions: these limits specify
-#' the maximal limits; i.e., if specified, the limits will not be wider than
-#' these (but may be narrower). Use `NA` to leave a limit alone; e.g.
-#' `limits = c(0, NA)` will ensure that the lower limit does not go below 0, but
-#' let the upper limit be determined by either `p_limits` or the scale settings.
+#' @param limits <length-2 [numeric]> Bounds on the evaluation grid for
+#' analytical distributions. The grid also depends on `p_limits` and the plot
+#' scales. Use `NA` to leave either bound unspecified, for example
+#' `limits = c(0, NA)` to set only the lower bound. For sample data, the
+#' density estimator determines the evaluation grid. If `expand = TRUE`,
+#' `limits` can restrict how far the grid extends beyond the estimated slab.
+#' To zoom into a plot while preserving the density and intervals, use
+#' [ggplot2::coord_cartesian()] with `xlim` or `ylim` along the sample axis.
 #' @param n <scalar [numeric]> Number of points at which to evaluate the function that defines the slab. Also
 #' passed to `density` (e.g. [density_bounded()]). Default `waiver()` uses the value `501`
 #' for analytical distributions and defers to the default of the density estimator for
@@ -746,6 +746,12 @@ StatEye = ggproto("StatEye", StatSlabinterval,
   ), StatSlabinterval$default_aes)
 )
 #' @eval rd_slabinterval_shortcut_stat("eye", "eye (violin + interval)", geom_name = "slabinterval")
+#' @examples
+#' # zoom in on the sample axis while retaining all draws in the calculation
+#' df %>%
+#'   ggplot(aes(x = value, y = group)) +
+#'   stat_eye() +
+#'   coord_cartesian(xlim = c(4, 10))
 #' @export
 stat_eye = make_stat(StatEye, geom = "slabinterval")
 
