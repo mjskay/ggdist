@@ -227,14 +227,14 @@ highest-density interval, \code{hdi}; or highest-density continuous interval, \c
 be converted to the appropriate \code{x}- or \code{y}-based aesthetics depending on the value of \code{orientation}.
 See the \code{\link[=point_interval]{point_interval()}} family of functions for more information.}
 
-\item{limits}{<length-2 \link{numeric}> Manually-specified limits for the slab, as
-a vector of length two. These limits are combined with those computed based on
-\code{p_limits} as well as the limits defined by the scales of the plot to
-determine the limits used to draw the slab functions: these limits specify
-the maximal limits; i.e., if specified, the limits will not be wider than
-these (but may be narrower). Use \code{NA} to leave a limit alone; e.g.
-\code{limits = c(0, NA)} will ensure that the lower limit does not go below 0, but
-let the upper limit be determined by either \code{p_limits} or the scale settings.}
+\item{limits}{<length-2 \link{numeric}> Bounds on the evaluation grid for
+analytical distributions. The grid also depends on \code{p_limits} and the plot
+scales. Use \code{NA} to leave either bound unspecified, for example
+\code{limits = c(0, NA)} to set only the lower bound. For sample data, the
+density estimator determines the evaluation grid. If \code{expand = TRUE},
+\code{limits} can restrict how far the grid extends beyond the estimated slab.
+To zoom into a plot while preserving the density and intervals, use
+\code{\link[ggplot2:coord_cartesian]{ggplot2::coord_cartesian()}} with \code{xlim} or \code{ylim} along the sample axis.}
 
 \item{n}{<scalar \link{numeric}> Number of points at which to evaluate the function that defines the slab. Also
 passed to \code{density} (e.g. \code{\link[=density_bounded]{density_bounded()}}). Default \code{waiver()} uses the value \code{501}
@@ -537,6 +537,12 @@ dist_df = data.frame(
 dist_df \%>\%
   ggplot(aes(y = group, xdist = dist_normal(mean, sd))) +
   stat_eye()
+
+# zoom in on the sample axis while retaining all draws in the calculation
+df \%>\%
+  ggplot(aes(x = value, y = group)) +
+  stat_eye() +
+  coord_cartesian(xlim = c(4, 10))
 }
 \seealso{
 See \code{\link[=geom_slabinterval]{geom_slabinterval()}} for the geom underlying this stat.

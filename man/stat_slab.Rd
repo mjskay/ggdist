@@ -196,14 +196,14 @@ see the outlines).}
 \item{expand}{<\link{logical}> For sample data, should the slab be expanded to the limits of the scale? Default \code{FALSE}.
 Can be a length-two logical vector to control expansion to the lower and upper limit respectively.}
 
-\item{limits}{<length-2 \link{numeric}> Manually-specified limits for the slab, as
-a vector of length two. These limits are combined with those computed based on
-\code{p_limits} as well as the limits defined by the scales of the plot to
-determine the limits used to draw the slab functions: these limits specify
-the maximal limits; i.e., if specified, the limits will not be wider than
-these (but may be narrower). Use \code{NA} to leave a limit alone; e.g.
-\code{limits = c(0, NA)} will ensure that the lower limit does not go below 0, but
-let the upper limit be determined by either \code{p_limits} or the scale settings.}
+\item{limits}{<length-2 \link{numeric}> Bounds on the evaluation grid for
+analytical distributions. The grid also depends on \code{p_limits} and the plot
+scales. Use \code{NA} to leave either bound unspecified, for example
+\code{limits = c(0, NA)} to set only the lower bound. For sample data, the
+density estimator determines the evaluation grid. If \code{expand = TRUE},
+\code{limits} can restrict how far the grid extends beyond the estimated slab.
+To zoom into a plot while preserving the density and intervals, use
+\code{\link[ggplot2:coord_cartesian]{ggplot2::coord_cartesian()}} with \code{xlim} or \code{ylim} along the sample axis.}
 
 \item{n}{<scalar \link{numeric}> Number of points at which to evaluate the function that defines the slab. Also
 passed to \code{density} (e.g. \code{\link[=density_bounded]{density_bounded()}}). Default \code{waiver()} uses the value \code{501}
