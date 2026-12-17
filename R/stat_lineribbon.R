@@ -4,6 +4,10 @@
 ###############################################################################
 
 
+#' @rdname ggdist-ggproto
+#' @format NULL
+#' @usage NULL
+#' @export
 StatLineribbon = ggproto("StatLineribbon", StatPointinterval,
   default_aes = defaults(aes(
     datatype = "interval",
