@@ -1,10 +1,13 @@
 #pragma once
 
-#include "util.h"
+#include "detail-literals.h"
+#include "detail-math.h"
 
 #include <cassert>
 #include <cmath>
 #include <utility>
+
+namespace ggdist::detail {
 
 /// Find minimum of unimodal f(*x) for x in the sequence [lo, hi).
 /// Uses a golden section search designed for expensive functions: it avoids re-evaluating f() on
@@ -124,3 +127,5 @@ inline auto unimodal_min(It lo, It hi, const F f) -> std::pair<decltype(f(*lo)),
 
   return {f_best, best};
 }
+
+}  // namespace ggdist::detail

@@ -1,8 +1,10 @@
 #pragma once
 
-#include "../util/EpsEquivalent.h"
-#include "../util/util.h"
-#include "layout-Side.h"
+#include "detail-EpsEquivalent.h"
+#include "detail-Side.h"
+#include "detail-containers.h"
+#include "detail-literals.h"
+#include "detail-math.h"
 
 #include <algorithm>
 #include <array>
@@ -15,6 +17,8 @@
 #include <vector>
 
 namespace ggdist::layout::swarm {
+
+using namespace detail::literals;
 
 /// Stratified variation of compact swarm layout
 ///
@@ -31,7 +35,17 @@ namespace ggdist::layout::swarm {
 /// `Rcpp::NumericVector`.
 template<typename Doubles>
 class StratifiedSwarm {
+  // CONSTANTS -----------------------------------------------------------------------------------
+  static constexpr auto INF = detail::INF;
+  static constexpr auto FWD = detail::FWD;
+  static constexpr auto REV = detail::REV;
+  static constexpr auto TOP = detail::TOP;
+  static constexpr auto BTM = detail::BTM;
+
   // TYPES ---------------------------------------------------------------------------------------
+  using Direction = detail::Direction;
+  using EpsDouble = detail::EpsDouble;
+  using Side = detail::Side;
   /// A single row of placed dots
   using Row = std::set<EpsDouble>;
   /// Rows of placed dots
@@ -78,7 +92,7 @@ class StratifiedSwarm {
 
   // Outputs
   /// Total number of dots
-  const std::ptrdiff_t n = sum_sizes(xs_list);
+  const std::ptrdiff_t n = detail::sum_sizes(xs_list);
   /// Unnormalized x values.
   Doubles out_x_vec = Doubles(n);
   /// Unnormalized y values.
@@ -142,14 +156,14 @@ class StratifiedSwarm {
 
       const auto rows_from_target = std::abs(test_rowi - target_rowi);
       const auto y_offset = rows_from_target * one_over_strata;
-      const auto x_distance = sqrt_(1_ed - sq(y_offset));
+      const auto x_distance = detail::sqrt(1_ed - detail::sq(y_offset));
 
       auto next_xi = test_rowi->upper_bound(x);
       if (next_xi != test_rowi->end()) {
         const auto next_x = *next_xi;
         if (x + x_distance > next_x) {
           // overlap => can't place dot here
-          min_next_x = next_x + negate_if<d == REV>(x_distance);
+          min_next_x = next_x + (d == REV ? -x_distance : x_distance);
           return false;
         }
       }
@@ -157,7 +171,7 @@ class StratifiedSwarm {
         const auto prev_x = *std::prev(next_xi);
         if (x - x_distance < prev_x) {
           // overlap => can't place dot here
-          min_next_x = prev_x + negate_if<d == REV>(x_distance);
+          min_next_x = prev_x + (d == REV ? -x_distance : x_distance);
           return false;
         }
       }
@@ -169,7 +183,7 @@ class StratifiedSwarm {
 
     // Place dot
     target_rowi->insert(x_insert_loc, x);
-    min_next_x = x + negate_if<d == REV>(1_ed);
+    min_next_x = x + (d == REV ? -1_ed : 1_ed);
     out_x_arr[i] = double{x} * xsize;
     out_y_arr[i] = double{(target_rowi - origin_rowi) * row_height};
     ++i;
@@ -208,7 +222,7 @@ class StratifiedSwarm {
     // when place_both is false, the value of `s` is arbitrary, so `false` (=> TOP) is fine
     auto s = Side{place_both && i % 2};
 
-    for (auto xi = begin_<d>(unplaced); xi != end_<d>(unplaced);) {
+    for (auto xi = detail::begin_<d>(unplaced); xi != detail::end_<d>(unplaced);) {
       // attempt to place the dot, updating min_next_x[TOP|BTM] so we can skip dots that are
       // definitely not placeable (this is very important for performance, especially when binwidth
       // is large and many candidate dots are rejected)
@@ -224,7 +238,7 @@ class StratifiedSwarm {
 
       // skip dots that are definitely not placeable in this row
       const auto min_next_x_anyd =
-        place_both ? min_<d>(min_next_x[TOP], min_next_x[BTM]) : min_next_x[TOP];
+        place_both ? detail::min_<d>(min_next_x[TOP], min_next_x[BTM]) : min_next_x[TOP];
       xi = advance_to_at_least(unplaced, xi, min_next_x_anyd);
     }
 

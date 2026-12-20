@@ -1,8 +1,10 @@
 #pragma once
 
-#include "util.h"
+#include "detail-math.h"
 
 #include <cmath>
+
+namespace ggdist::detail {
 
 /// Functor for `min()` with quasi-random tiebreaking.
 /// To avoid the bias that would result by always returning the left or right argument in cases of a
@@ -33,3 +35,5 @@ class TiebreakMin {
     }
   }
 };
+
+}  // namespace ggdist::detail

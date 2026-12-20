@@ -1,76 +1,11 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
-#include <limits>
 #include <utility>
 #include <vector>
 
-// constants --------------------------------------------------------------------------
-
-constexpr inline auto INF = std::numeric_limits<double>::infinity();
-
-constexpr inline auto PHI = 1.6180339887498949;
-
-// literals ---------------------------------------------------------------------------
-
-/// Size diff literal for C++ arrays / vectors
-constexpr auto operator""_z(unsigned long long n) -> std::ptrdiff_t{
-  return n;
-}
-
-/// Size literal for C++ arrays / vectors
-constexpr auto operator""_uz(unsigned long long n) -> std::size_t{
-  return n;
-}
-
-// meta-programming -------------------------------------------------------------------
-
-/// std::is_constant_evaluated() from C++20
-constexpr auto is_constant_evaluated() noexcept -> bool {
-#if defined(__cpp_lib_is_constant_evaluated) && __cpp_lib_is_constant_evaluated >= 201811L
-  return std::is_constant_evaluated();
-#elif defined(__has_builtin)
- #if __has_builtin(__builtin_is_constant_evaluated)
-  return __builtin_is_constant_evaluated();
- #else
-  return false;
- #endif
-#else
-  return false;
-#endif
-}
-
-// math ---------------------------------------------------------------------------
-
-/// square a value
-template<typename T>
-constexpr auto sq(const T x) noexcept(noexcept(x * x)) -> T {
-  return x * x;
-}
-
-/// generic absolute value
-template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, bool> = true>
-constexpr auto abs_(T x) -> T {
-  // std::abs() can compile down to a single branchless instruction, so it's worth the backport
-  // of is_constant_evaluated() to get it working in C++17. Can lead to a large speedup on big
-  // dotplots due to use of abs_() in EpsEquivalent<double>.
-  if (is_constant_evaluated()) {
-    if (x < T{0}) x *= T{-1};
-    return x;
-  } else {
-    return std::abs(x);
-  }
-}
-
-/// generic square root
-template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, bool> = true>
-constexpr auto sqrt_(const T x) -> T {
-  return std::sqrt(x);
-}
-
-// container helpers ---------------------------------------------------------------------------
+namespace ggdist::detail {
 
 /// Type for signed size of a container
 template<typename C>
@@ -224,19 +159,6 @@ constexpr auto erase_(C& container, const It it) -> It {
   }
 }
 
-/// Optionally negate a value
-/// @tparam negate negate the value?
-/// @param value value to negate (if `negate` is `true`)
-/// @returns `value` or `-value`
-template<bool negate, typename V>
-constexpr auto negate_if(const V value) -> V {
-  if constexpr (negate) {
-    return -value;
-  } else {
-    return value;
-  }
-}
-
 /// Reversible minimum
 /// @tparam reverse take maximum instead of minimum?
 /// @param a first value
@@ -289,3 +211,5 @@ inline auto advance_to_at_least(C& container, It it, V&& min_value, Comp&& comp 
     );
   }
 }
+
+}  // namespace ggdist::detail

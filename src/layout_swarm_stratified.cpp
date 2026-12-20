@@ -1,7 +1,10 @@
+#include "ggdist/detail-EpsEquivalent.h"
+#include "ggdist/detail-literals.h"
 #include "ggdist/layout-swarm-StratifiedSwarm.h"
-#include "util/util.h"
 
 #include <Rcpp.h>
+
+using namespace ggdist::detail::literals;
 
 // stratified swarm layout --------------------------------------------------------------
 
@@ -56,6 +59,7 @@ SEXP recenter_swarm_clusters_(
   const double binwidth
 ) {
   const auto n = x_vec.size();
+  const auto eps = ggdist::detail::relative_eps(binwidth);
 
   auto* const x = x_vec.cbegin();
   auto y_out = Rcpp::clone(y_vec);
@@ -65,7 +69,7 @@ SEXP recenter_swarm_clusters_(
   auto bin_start = 0_z;
   for (auto bin_end = 1_z; bin_end <= n; ++bin_end) {
     bin_sum += y[bin_end - 1_z];
-    if (bin_end == n || x[bin_end] - x[bin_end - 1_z] >= binwidth) {
+    if (bin_end == n || x[bin_end] - x[bin_end - 1_z] >= binwidth - eps) {
       const auto mean = bin_sum / static_cast<double>(bin_end - bin_start);
       for (auto i = bin_start; i < bin_end; ++i) y[i] -= mean;
       bin_start = bin_end;

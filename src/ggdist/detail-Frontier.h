@@ -1,7 +1,8 @@
 #pragma once
 
-#include "../util/EpsEquivalent.h"
-#include "../util/util.h"
+#include "detail-EpsEquivalent.h"
+#include "detail-math.h"
+#include "detail-containers.h"
 
 #include <algorithm>
 #include <array>
@@ -11,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-namespace ggdist::layout::swarm {
+namespace ggdist::detail {
 
 /// A frontier of placed dots on one side of the plot.
 /// Efficiently stores dots along the top edge of a dotplot via `insert()` and supports searching
@@ -29,7 +30,7 @@ namespace ggdist::layout::swarm {
 ///                 tops[i].branch[REV].begin()╶╌╮╎  ╔═╩═╗
 ///                                              ╎╰ (●) (●) ----- tops[i].branch[FWD].end() - 1
 ///                        tops[i - 1] -- [■]    ╎  ╱ ○ ○ ╲
-///                                      ╔═╩═╗   ╎ ● ○ ○ ○ ●  ---
+///                                      ╔═╩═╗   ╎ ● ○ ○ ○ ●
 ///                                     (●) (●)  ╵╱ ○ ○ ○ ○ ╲
 ///               tops[i - 2] -- [■]    ╱ ○ ○ ╲  ● ○ ○ ○ ○ ○ ● -- tops[i].branch[FWD].begin()
 ///                             ╔═╩═╗  ● ○ ○ ○ ● ○ ○ ○ ○ ○ ○ ○ ╮
@@ -98,7 +99,7 @@ class Frontier {
   template<Direction d>
   auto first_at_or_above(Branch& branch, const EpsDouble x) -> typename Branch::iterator {
     return std::lower_bound(
-      branch.begin(), branch.end(), Dot{x, negate_if<d == REV>(INF)}, greater_<d, Dot>
+      branch.begin(), branch.end(), Dot{x, d == REV ? -INF : INF}, greater_<d, Dot>
     );
   }
 
@@ -115,7 +116,7 @@ class Frontier {
   /// @returns the value of `.branch[d]` for a new top inserted at `x`.
   template<Direction d>
   Branch steal_branch(const std::array<Top*, 2>& atop, const EpsDouble x) {
-    if (atop[d] && abs_(atop[d]->dot.x - x) < 1_ed) {
+    if (atop[d] && abs(atop[d]->dot.x - x) < 1_ed) {
       // steal the top + a whole branch on the same side of x
       //                                                 top (new)
       //      x  ------------------------------------->  [x]
@@ -303,7 +304,7 @@ class Frontier {
 
     // remove tops that are now underneath this new top
     for (const auto d : {FWD, REV}) {
-      if (atop[d] && abs_(atop[d]->dot.x - x) < 1_ed) tops.erase(atop_it[d]);
+      if (atop[d] && abs(atop[d]->dot.x - x) < 1_ed) tops.erase(atop_it[d]);
     }
   }
 

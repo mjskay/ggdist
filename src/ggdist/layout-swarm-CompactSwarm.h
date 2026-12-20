@@ -1,11 +1,12 @@
 #pragma once
 
-#include "../util/EpsEquivalent.h"
-#include "../util/TiebreakMin.h"
-#include "../util/unimodal_min.h"
-#include "../util/util.h"
-#include "layout-Side.h"
-#include "layout-swarm-Frontier.h"
+#include "detail-EpsEquivalent.h"
+#include "detail-Frontier.h"
+#include "detail-Side.h"
+#include "detail-TiebreakMin.h"
+#include "detail-literals.h"
+#include "detail-math.h"
+#include "detail-unimodal_min.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -16,6 +17,8 @@
 #include <vector>
 
 namespace ggdist::layout::swarm {
+
+using namespace detail::literals;
 
 /// Stackable compact swarm layout
 ///
@@ -48,6 +51,8 @@ namespace ggdist::layout::swarm {
 template<typename Doubles>
 class CompactSwarm {
   // CONSTANTS -----------------------------------------------------------------------------------
+  static constexpr auto TOP = detail::TOP;
+  static constexpr auto BTM = detail::BTM;
   /// Max width of a "narrow" unplaced region.
   /// Regions are considered "narrow" if their normalized width is <= `narrow_binwidth`. Used to
   /// decide when to split an unplaced region or not (see `queue_region()`).
@@ -59,6 +64,8 @@ class CompactSwarm {
   static constexpr auto narrow_split_size = 8_z;
 
   // TYPES ---------------------------------------------------------------------------------------
+  using EpsDouble = detail::EpsDouble;
+  using Side = detail::Side;
   /// A group of normalized x values to place
   using Xs = std::vector<EpsDouble>;
   /// Iterator pointing to a normalized x value
@@ -151,7 +158,7 @@ class CompactSwarm {
 
   // Outputs
   /// Total number of dots.
-  const std::ptrdiff_t n = sum_sizes(xs_list);
+  const std::ptrdiff_t n = detail::sum_sizes(xs_list);
   /// Unnormalized x values.
   Doubles out_x = Doubles(n);
   /// Unnormalized y values.
@@ -172,7 +179,7 @@ class CompactSwarm {
   /// "Frontier" of placed dots
   /// Contains placed dots in increasing x order. Used to find the lowest placed point for dots.
   /// Automatically pruned to remove dots we will never need to check them again.
-  Frontier frontier[2] = {};
+  detail::Frontier frontier[2] = {};
 
   /// Priority queue of regions to search for the lowest dot to place next.
   std::priority_queue<Unplaced, std::vector<Unplaced>, std::greater<Unplaced>> next_unplaced = {};
@@ -182,7 +189,7 @@ class CompactSwarm {
   /// `min()` with quasi-random tiebreaking.
   /// Used to ensure dots with tied lowest `y` positions are distributed more evenly on the top and
   /// bottom sides of dotplots when `both` is `true`.
-  TiebreakMin tiebreak_min = {};
+  detail::TiebreakMin tiebreak_min = {};
 
   /// The placement penalty for a given group.
   /// @param groupi Iterator to a group.
@@ -205,10 +212,10 @@ class CompactSwarm {
       for (const auto& existing_dot : intersection) {
         if (existing_dot.y < y - 1_ed) break;  // all further dots in this slice are too low
 
-        const auto x_distance = abs_(x - existing_dot.x);
+        const auto x_distance = detail::abs(x - existing_dot.x);
         if (x_distance >= 1_ed) break;  // all further dots in this slice do not intersect x
 
-        const auto new_y = sqrt_(1_ed - sq(x_distance)) + existing_dot.y;
+        const auto new_y = detail::sqrt(1_ed - detail::sq(x_distance)) + existing_dot.y;
         if (new_y > y) y = new_y;
       }
     }
@@ -228,7 +235,7 @@ class CompactSwarm {
   auto min_region_y(const XIt xi_1, const XIt xi_2, const Side s)
     -> std::tuple<EpsDouble, XIt, Side> {
     const auto [y, xi] =
-      unimodal_min(xi_1, xi_2, [this, s](const EpsDouble x) { return min_dot_y(x, s); });
+      detail::unimodal_min(xi_1, xi_2, [this, s](const EpsDouble x) { return min_dot_y(x, s); });
     return {y, xi, s};
   }
 
@@ -297,8 +304,8 @@ class CompactSwarm {
     // When placing the first row on both sides, we can skip by a value between 1 (next dot can be
     // right next to previous) and sqrt(3) (the spacing of a hexagonal circle packing). Somewhere
     // in between is usually best to reduce visual artifacts, e.g. PHI or sqrt(2).
-    constexpr auto skip = PHI; // value between 0 and 2
-    const auto skip_distance = both ? sqrt_(1_ed + skip) : sqrt_(3_ed - skip);
+    constexpr auto skip = detail::PHI; // value between 0 and 2
+    const auto skip_distance = both ? detail::sqrt(1_ed + skip) : detail::sqrt(3_ed - skip);
     const auto group0 = groups.begin();
     for (auto groupi = group0; groupi != groups.end(); ++groupi) {
       const auto penalty = penalty_for(groupi);

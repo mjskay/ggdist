@@ -1,14 +1,16 @@
-#include "util/EpsEquivalent.h"
-#include "util/util.h"
+#include "ggdist/detail-EpsEquivalent.h"
+#include "ggdist/detail-literals.h"
 
 #include <Rcpp.h>
+
+using namespace ggdist::detail::literals;
 
 // wilkinson-esque methods ------------------------------------------------------------
 
 // [[Rcpp::export(rng = false)]]
 Rcpp::IntegerVector wilkinson_bin_to_right_(const Rcpp::NumericVector& x, const double width) {
   const auto n = x.size();
-  const auto eps = relative_eps(width);
+  const auto eps = ggdist::detail::relative_eps(width);
 
   auto bins = Rcpp::IntegerVector(n);
   auto current_bin = 1_z;

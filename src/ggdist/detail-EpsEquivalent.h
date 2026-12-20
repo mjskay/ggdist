@@ -1,10 +1,12 @@
 #pragma once
 
-#include "util.h"
+#include "detail-math.h"
 
 #include <algorithm>
 #include <limits>
 #include <type_traits>
+
+namespace ggdist::detail {
 
 /// Relative epsilon for a single value
 template<typename Numeric>
@@ -16,7 +18,7 @@ constexpr auto relative_eps(const Numeric x) -> Numeric {
 /// Uses the max of their relative epsilons and an absolute epsilon
 template<typename Numeric>
 constexpr auto comparative_eps(const Numeric x, const Numeric y) -> Numeric {
-  return relative_eps(std::max({abs_(x), abs_(y), static_cast<Numeric>(1)}));
+  return relative_eps(std::max({abs(x), abs(y), static_cast<Numeric>(1)}));
 }
 static_assert(comparative_eps(0.5, -0.75) == relative_eps(1.0));
 
@@ -32,7 +34,7 @@ struct EpsEquivalent {
   }
 
   constexpr friend auto operator==(EpsEquivalent x, EpsEquivalent y) -> bool {
-    return abs_(x.value - y.value) < comparative_eps(x.value, y.value);
+    return abs(x.value - y.value) < comparative_eps(x.value, y.value);
   }
 
   constexpr friend auto operator!=(const EpsEquivalent x, const EpsEquivalent y) -> bool {
@@ -116,22 +118,29 @@ struct EpsEquivalent {
     this->value /= y.value;
     return *this;
   }
-
-  constexpr friend auto abs_(const EpsEquivalent x) -> EpsEquivalent {
-    return {abs_(x.value)};
-  }
-  constexpr friend auto sqrt_(const EpsEquivalent x) -> EpsEquivalent {
-    return {sqrt_(x.value)};
-  }
 };
 
+template<typename T>
+constexpr auto abs(const EpsEquivalent<T> x) -> EpsEquivalent<T> {
+  return {abs(x.value)};
+}
+
+template<typename T>
+constexpr auto sqrt(const EpsEquivalent<T> x) -> EpsEquivalent<T> {
+  return {sqrt(x.value)};
+}
+
 /// Literal for epsilon-equivalent doubles
-constexpr auto operator""_ed(long double x) -> EpsEquivalent<double> {
-  return {static_cast<double>(x)};
-}
-constexpr auto operator""_ed(unsigned long long x) -> EpsEquivalent<double> {
-  return {static_cast<double>(x)};
-}
+inline namespace literals {
+
+  constexpr auto operator""_ed(long double x) -> EpsEquivalent<double> {
+    return {static_cast<double>(x)};
+  }
+  constexpr auto operator""_ed(unsigned long long x) -> EpsEquivalent<double> {
+    return {static_cast<double>(x)};
+  }
+
+}  // namespace literals
 
 using EpsDouble = EpsEquivalent<double>;
 
@@ -145,3 +154,5 @@ static_assert(EpsEquivalent<double>{1.0 - relative_eps(1.0)} < EpsEquivalent<dou
 static_assert(EpsEquivalent<double>{1.0 - relative_eps(1.0) / 2.0} <= EpsEquivalent<double>{1.0});
 static_assert(EpsEquivalent<double>{1.0} > EpsEquivalent<double>{1.0 - relative_eps(1.0)});
 static_assert(EpsEquivalent<double>{1.0} >= EpsEquivalent<double>{1.0 - relative_eps(1.0)});
+
+}  // namespace ggdist::detail

@@ -1,6 +1,6 @@
 #pragma once
 
-namespace ggdist::layout {
+namespace ggdist::detail {
 
 /// One side of a dotplot.
 /// Lightweight representation of a single side of a dotplot (does not represent "both", which
