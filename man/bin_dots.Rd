@@ -12,7 +12,7 @@ bin_dots(
   group = 1L,
   heightratio = 1,
   stackratio = 1,
-  layout = c("bin", "weave", "hex", "swarm", "bar"),
+  layout = c("bin", "weave", "hex", "swarm", "strata", "bar"),
   side = c("topright", "top", "right", "bottomleft", "bottom", "left", "topleft",
     "bottomright", "both"),
   orientation = c("horizontal", "vertical", "y", "x")
@@ -26,11 +26,11 @@ bin_dots(
 \item{binwidth}{<scalar \link{numeric}> Bin (dot) width.}
 
 \item{...}{
-  Arguments passed on to \code{\link{layout_bin}}, \code{\link{layout_weave}}, \code{\link{layout_hex}}, \code{\link{layout_bar}}, \code{\link{layout_swarm}}
+  Arguments passed on to \code{\link{layout_bin}}, \code{\link{layout_bar}}, \code{\link{layout_swarm}}, \code{\link{layout_strata}}
   \describe{
     \item{\code{overlaps}}{<\link[=character]{string}> How to handle overlapping dots or bins in the \link[=layout_bin]{bin},
 \link[=layout_weave]{weave}, and \link[=layout_hex]{hex} layouts (dots never overlap in the
-\link[=layout_swarm]{swarm} or \link[=layout_bar]{bar} layouts).
+\link[=layout_swarm]{swarm}, \link[=layout_strata]{strata}, or \link[=layout_bar]{bar} layouts).
 For the purposes of this argument, dots are only considered to be overlapping
 if they would be overlapping when \code{dotsize = 1} and \code{stackratio = 1}; i.e.
 if you set those arguments to other values, overlaps may still occur.
@@ -39,7 +39,7 @@ One of: \itemize{
 (usually only slightly) in the \link[=layout_bin]{bin}, \link[=layout_weave]{weave}, and
 \link[=layout_hex]{hex} layouts.
 \item \code{"nudge"}: nudge overlapping dots out of the way. Overlaps are avoided
-using a constrained optimization which minimizes the squared distance of
+using a fast iterative algorithm that minimizes the squared distance of
 dots to their desired positions, subject to the constraint that adjacent
 dots do not overlap.
 }}
@@ -65,27 +65,25 @@ equivalent to Wilkinson's recommendation, which smooths bins that are at most
 (default: 0.9). Values are typically between \code{0} and \code{1}. Use smaller values to
 increase the spacing between bars.
 }}
-    \item{\code{strata}}{<scalar \link{numeric}> \eqn{\ge 1}: a postive integer giving the number of strata to use
-per 1 dot height. Given \code{y_spacing} representing the vertical distance between the centers of two
-dots stacked directly on top of each other (the dot height times the \code{stackratio}), strata
+    \item{\code{cohesion}}{<scalar \link{numeric}> \eqn{\ge 0} and \eqn{\le 1}: Cohesion of stacked dot groups,
+given as a fraction of \code{y_spacing}, the vertical distance between the centers of two dots stacked
+directly on top of each other (the dot height times the \code{stackratio}). A \code{cohesion} of \code{1} keeps
+dots from the same group together, but may introduce gaps in the layout where one group is
+stacked on top of another. Lower cohesion trades off maintaining the stacking order of groups for
+a tighter overall layout with fewer gaps. A \code{cohesion} of \code{0.5} (the default) is often a
+reasonable compromise. This parameter controls a penalty term added to dot heights when picking
+the next dot to place such that the height of a dot in group \eqn{i} that could be placed at
+height \code{y} if it were in group \eqn{i - 1} (the group below it) is treated as if it had a height
+of \code{y + cohesion * y_spacing}.}
+    \item{\code{strata}}{<scalar \link{numeric}> \eqn{\ge 1}: a postive integer giving the number of strata to
+use per 1 dot height. Given \code{y_spacing} representing the vertical distance between the centers of
+two dots stacked directly on top of each other (the dot height times the \code{stackratio}), strata
 operates as follows:
 \itemize{
 \item \code{strata = 1} will yield a swarm with aligned rows of dots stacked on top of each other.
-\item \code{strata = k} for \eqn{1 < k < \infty} will place dots at heights that are multiples of
-`y_spacing / strata.
-\item \code{strata = Inf} will place dots using a stackable variation on the compact swarm algorithm
+\item \code{strata = k} \eqn{> 1} will place dots at heights that are multiples of `y_spacing / strata.
 (see \emph{Details}).
 }}
-    \item{\code{cohesion}}{<scalar \link{numeric}> \eqn{\ge 0} and \eqn{\le 1}: Cohesion of stacked dot groups
-when \code{strata = Inf}, given as a fraction of \code{y_spacing}, the vertical distance between the
-centers of two dots stacked directly on top of each other (the dot height times the
-\code{stackratio}). A \code{cohesion} of \code{1} keeps dots from the same group together, but may introduce
-gaps in the layout where one group is stacked on top of another. Lower cohesion trades off
-maintaining the stacking order of groups for a tighter overall layout with fewer gaps. A
-\code{cohesion} of \code{0.5} (the default) is often a reasonable compromise. This parameter controls a
-penalty term added to dot heights when picking the next dot to place such that the height of a
-dot in group \eqn{i} that could be placed at height \code{y} if it were in group \eqn{i - 1} (the
-group below it) is treated as if it had a height of \code{y + cohesion * y_spacing}.}
   }}
 
 \item{group}{<\link[=xtfrm]{orderable vector}> group identifiers (same length as \code{x}). The group each
@@ -121,13 +119,17 @@ alternates placing dots at \eqn{\pm} \code{binwidth/4} in the
 off-axis from the bin center, giving a hexagonal layout. For
 an equilateral hexagonal packing, set \code{dotsize = k} and
 \code{stackratio = sqrt(3/4) / k} for some \code{k} (e.g. \code{0.9}).
-\item \code{"swarm"} or \code{\link[=layout_swarm]{layout_swarm()}}: uses a stackable, stratified beeswarm layout inspired by
+\item \code{"swarm"} or \code{\link[=layout_swarm]{layout_swarm()}}: uses a stackable, compact beeswarm layout inspired by
 the \code{"compactswarm"} layout from \link[beeswarm:beeswarm]{beeswarm}, rewritten to be faster,
-to allow stacking groups, and to improve visual symmetry when \code{side = "both"}. Ensures dot
-are positioned exacty at their underlying data values. Does not maintain alignment of rows
-or columns (unless \code{strata = 1}, which will maintain row alignment), but can be more
-compact, especially for sample data (as opposed to quantile dotplots of theoretical
-distributions, which may look better with \code{"bin"}, \code{"weave"}, or \code{"hex"}).
+to allow stacking groups, to reduce visual artifacts, and to improve visual symmetry when
+\code{side = "both"}. Ensures dots are positioned exacty at their underlying data values. Does
+not maintain alignment of rows or columns, but can be more compact, especially for sample
+data (as opposed to quantile dotplots of theoretical distributions, which may look better
+with \code{"strata"}, \code{"bin"}, \code{"weave"}, or \code{"hex"}).
+\item \code{"strata"} or \code{\link[=layout_strata]{layout_strata()}}: uses a stackable, stratified beeswarm layout.
+Ensures dots are positioned exacty at their underlying data values. Maintains alignment of
+rows, and may look more symmetric for quantile dotplots of theoretical distributions
+compared to \code{"swarm"}, but may be less compact than \code{"swarm"}.
 \item \code{"bar"} or \code{\link[=layout_bar]{layout_bar()}}: for discrete distributions, lays out duplicate values in
 rectangular bars.
 }}
@@ -162,7 +164,7 @@ A \code{data.frame} with three columns:
 \item \code{x}: the x position of each dot
 \item \code{y}: the y position of each dot
 \item \code{bin}: a unique number associated with each bin
-(supplied but not used when \code{layout = "swarm"})
+(supplied but not used when \code{layout = "swarm"} or \code{"strata"})
 }
 }
 \description{

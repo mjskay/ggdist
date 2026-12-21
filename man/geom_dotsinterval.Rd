@@ -135,20 +135,24 @@ alternates placing dots at \eqn{\pm} \code{binwidth/4} in the
 off-axis from the bin center, giving a hexagonal layout. For
 an equilateral hexagonal packing, set \code{dotsize = k} and
 \code{stackratio = sqrt(3/4) / k} for some \code{k} (e.g. \code{0.9}).
-\item \code{"swarm"} or \code{\link[=layout_swarm]{layout_swarm()}}: uses a stackable, stratified beeswarm layout inspired by
+\item \code{"swarm"} or \code{\link[=layout_swarm]{layout_swarm()}}: uses a stackable, compact beeswarm layout inspired by
 the \code{"compactswarm"} layout from \link[beeswarm:beeswarm]{beeswarm}, rewritten to be faster,
-to allow stacking groups, and to improve visual symmetry when \code{side = "both"}. Ensures dot
-are positioned exacty at their underlying data values. Does not maintain alignment of rows
-or columns (unless \code{strata = 1}, which will maintain row alignment), but can be more
-compact, especially for sample data (as opposed to quantile dotplots of theoretical
-distributions, which may look better with \code{"bin"}, \code{"weave"}, or \code{"hex"}).
+to allow stacking groups, to reduce visual artifacts, and to improve visual symmetry when
+\code{side = "both"}. Ensures dots are positioned exacty at their underlying data values. Does
+not maintain alignment of rows or columns, but can be more compact, especially for sample
+data (as opposed to quantile dotplots of theoretical distributions, which may look better
+with \code{"strata"}, \code{"bin"}, \code{"weave"}, or \code{"hex"}).
+\item \code{"strata"} or \code{\link[=layout_strata]{layout_strata()}}: uses a stackable, stratified beeswarm layout.
+Ensures dots are positioned exacty at their underlying data values. Maintains alignment of
+rows, and may look more symmetric for quantile dotplots of theoretical distributions
+compared to \code{"swarm"}, but may be less compact than \code{"swarm"}.
 \item \code{"bar"} or \code{\link[=layout_bar]{layout_bar()}}: for discrete distributions, lays out duplicate values in
 rectangular bars.
 }}
 
 \item{overlaps}{<\link[=character]{string}> How to handle overlapping dots or bins in the \link[=layout_bin]{bin},
 \link[=layout_weave]{weave}, and \link[=layout_hex]{hex} layouts (dots never overlap in the
-\link[=layout_swarm]{swarm} or \link[=layout_bar]{bar} layouts).
+\link[=layout_swarm]{swarm}, \link[=layout_strata]{strata}, or \link[=layout_bar]{bar} layouts).
 For the purposes of this argument, dots are only considered to be overlapping
 if they would be overlapping when \code{dotsize = 1} and \code{stackratio = 1}; i.e.
 if you set those arguments to other values, overlaps may still occur.
@@ -157,7 +161,7 @@ One of: \itemize{
 (usually only slightly) in the \link[=layout_bin]{bin}, \link[=layout_weave]{weave}, and
 \link[=layout_hex]{hex} layouts.
 \item \code{"nudge"}: nudge overlapping dots out of the way. Overlaps are avoided
-using a constrained optimization which minimizes the squared distance of
+using a fast iterative algorithm that minimizes the squared distance of
 dots to their desired positions, subject to the constraint that adjacent
 dots do not overlap.
 }}

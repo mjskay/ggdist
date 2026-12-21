@@ -34,7 +34,7 @@ Imports:
     gtable,
     distributional (>= 0.3.2),
     numDeriv,
-    S7,
+    S7 (>= 1.0.1),
     Rcpp
 Suggests:
     tidyselect,
@@ -137,4 +137,4 @@ Collate:
     'weighted_hist.R'
     'weighted_quantile.R'
     'zzz.R'
-Config/roxygen2/version: 8.1.0
+Config/roxygen2/version: 8.1.2

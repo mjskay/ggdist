@@ -330,7 +330,6 @@ importFrom(grDevices,
 importFrom(graphics,hist)
 importFrom(rlang,
   "%||%",
-  ":=",
   as_function,
   as_label,
   as_name,

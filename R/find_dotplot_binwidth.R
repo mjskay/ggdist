@@ -9,8 +9,6 @@
 #' @param maxheight <scalar [numeric]> Maximum height of the dotplot.
 #' @inheritParams bin_dots
 #' @inheritDotParams layout_bin -dots -maxheight
-#' @inheritDotParams layout_weave -dots -maxheight
-#' @inheritDotParams layout_hex -dots -maxheight
 #' @inheritDotParams layout_bar -dots -maxheight
 #' @inheritDotParams layout_swarm -dots -maxheight
 #' @inheritDotParams layout_strata -dots -maxheight

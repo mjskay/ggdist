@@ -2,7 +2,7 @@
 % Please edit documentation in R/dotplot_layout.R
 \name{layout_swarm}
 \alias{layout_swarm}
-\title{Stackable beeswarm dotplot layout}
+\title{Stackable compact beeswarm dotplot layout}
 \usage{
 layout_swarm(
   dots = data.frame(x = numeric(), y = numeric(), group = integer(), order = integer()),
@@ -12,7 +12,6 @@ layout_swarm(
   side = "top",
   overlaps = "nudge",
   span = 0,
-  strata = Inf,
   cohesion = 0.5
 )
 }
@@ -40,7 +39,7 @@ of \code{"top"}, \code{"bottom"}, or \code{"both"}.}
 
 \item{overlaps}{<\link[=character]{string}> How to handle overlapping dots or bins in the \link[=layout_bin]{bin},
 \link[=layout_weave]{weave}, and \link[=layout_hex]{hex} layouts (dots never overlap in the
-\link[=layout_swarm]{swarm} or \link[=layout_bar]{bar} layouts).
+\link[=layout_swarm]{swarm}, \link[=layout_strata]{strata}, or \link[=layout_bar]{bar} layouts).
 For the purposes of this argument, dots are only considered to be overlapping
 if they would be overlapping when \code{dotsize = 1} and \code{stackratio = 1}; i.e.
 if you set those arguments to other values, overlaps may still occur.
@@ -49,7 +48,7 @@ One of: \itemize{
 (usually only slightly) in the \link[=layout_bin]{bin}, \link[=layout_weave]{weave}, and
 \link[=layout_hex]{hex} layouts.
 \item \code{"nudge"}: nudge overlapping dots out of the way. Overlaps are avoided
-using a constrained optimization which minimizes the squared distance of
+using a fast iterative algorithm that minimizes the squared distance of
 dots to their desired positions, subject to the constraint that adjacent
 dots do not overlap.
 }}
@@ -77,34 +76,22 @@ equivalent to Wilkinson's recommendation, which smooths bins that are at most
 increase the spacing between bars.
 }}
 
-\item{strata}{<scalar \link{numeric}> \eqn{\ge 1}: a postive integer giving the number of strata to use
-per 1 dot height. Given \code{y_spacing} representing the vertical distance between the centers of two
-dots stacked directly on top of each other (the dot height times the \code{stackratio}), strata
-operates as follows:
-\itemize{
-\item \code{strata = 1} will yield a swarm with aligned rows of dots stacked on top of each other.
-\item \code{strata = k} for \eqn{1 < k < \infty} will place dots at heights that are multiples of
-`y_spacing / strata.
-\item \code{strata = Inf} will place dots using a stackable variation on the compact swarm algorithm
-(see \emph{Details}).
-}}
-
-\item{cohesion}{<scalar \link{numeric}> \eqn{\ge 0} and \eqn{\le 1}: Cohesion of stacked dot groups
-when \code{strata = Inf}, given as a fraction of \code{y_spacing}, the vertical distance between the
-centers of two dots stacked directly on top of each other (the dot height times the
-\code{stackratio}). A \code{cohesion} of \code{1} keeps dots from the same group together, but may introduce
-gaps in the layout where one group is stacked on top of another. Lower cohesion trades off
-maintaining the stacking order of groups for a tighter overall layout with fewer gaps. A
-\code{cohesion} of \code{0.5} (the default) is often a reasonable compromise. This parameter controls a
-penalty term added to dot heights when picking the next dot to place such that the height of a
-dot in group \eqn{i} that could be placed at height \code{y} if it were in group \eqn{i - 1} (the
-group below it) is treated as if it had a height of \code{y + cohesion * y_spacing}.}
+\item{cohesion}{<scalar \link{numeric}> \eqn{\ge 0} and \eqn{\le 1}: Cohesion of stacked dot groups,
+given as a fraction of \code{y_spacing}, the vertical distance between the centers of two dots stacked
+directly on top of each other (the dot height times the \code{stackratio}). A \code{cohesion} of \code{1} keeps
+dots from the same group together, but may introduce gaps in the layout where one group is
+stacked on top of another. Lower cohesion trades off maintaining the stacking order of groups for
+a tighter overall layout with fewer gaps. A \code{cohesion} of \code{0.5} (the default) is often a
+reasonable compromise. This parameter controls a penalty term added to dot heights when picking
+the next dot to place such that the height of a dot in group \eqn{i} that could be placed at
+height \code{y} if it were in group \eqn{i - 1} (the group below it) is treated as if it had a height
+of \code{y + cohesion * y_spacing}.}
 }
 \value{
 <\link{dotplot_layout}> object of class \code{layout_swarm}.
 }
 \description{
-Fast, stackable, compact beeswarm dotplot layout with optional stratification.
+Fast, stackable compact beeswarm dotplot layout.
 
 Dotplot layouts can be passed to the \code{layout} argument of \code{\link[=bin_dots]{bin_dots()}},
 \code{\link[=find_dotplot_binwidth]{find_dotplot_binwidth()}}, and dots stats and geoms like \code{\link[=geom_dots]{geom_dots()}}. All dotplot layout
@@ -114,30 +101,22 @@ their first argument, \code{dots}, which is filled in later by dotplot layout fu
 \code{\link[=bin_dots]{bin_dots()}} and \code{\link[=find_dotplot_binwidth]{find_dotplot_binwidth()}}.
 }
 \details{
-\code{layout_swarm} is a stackable, exact-\emph{x}-position, compact beeswarm layout. It uses one of two
-layout algorithms, depending on the value of \code{strata}. Both algorithms position dots in exactly
-their original data position and create compact layouts that do not have a "lean" (the visual
-artifact created by some beeswarm layouts based on the order that dots are placed in). Both
-algorithms allow groups of dots to be stacked on top of each other in an order determined by the
-value of \code{dots$group}.
+\code{layout_swarm} is a stackable, exact-data-position-preserving compact beeswarm layout. It
+positions dots at exactly their original data values and creates compact layouts that do not
+have a "lean" (the visual artifact created by some beeswarm layouts based on the order that dots
+are placed). The layout allows groups of dots to be stacked on top of each other in an order
+determined by the value of \code{dots$group}.
 
-\strong{When \code{strata} is finite}, a \emph{stratified} layout algorithm is used. This algorithm places dots
-in alternating left/right sweeps along grid lines, greedily placing the next non-overlapping dot
-that is closest in \emph{x} position to the most recently-placed dot in the same row. The distance
-between grid lines is \code{y_spacing / strata}, where \code{y_spacing} is the vertical distance between
-the centers of two dots stacked directly on top of each other (the dot height times the
-\code{stackratio}).
-
-\strong{When \code{strata} is \code{Inf}}, an algorithm inspired by the the "compact swarm" algorithm in
-\pkg{beeswarm} is used, rewritten to improve performance and to allow for stacking of groups.
-This algorithm maintains a priority queue of contiguous regions of unplaced dots. Regions are
-prioritized by the lowest height an unplaced dot in that region can be placed at. We use golden
-section search to find the lowest dot in a region without checking all dots in a region. Placed
-dots are stored in a frontier sorted by x position. As dots are placed, we prune dots from
-the frontier that are low enough that we can guarantee they will not intersect with any remaining
-unplaced dots. Stacking of groups is achieved by queueing regions from each group separately and
-applying a penalty term to the height of regions corresponding to higher groups (see the
-\code{cohesion} parameter).
+\code{layout_swarm} uses an algorithm inspired by the the "compact swarm" algorithm from
+\pkg{beeswarm}, rewritten to improve performance and to allow for stacking of groups. This
+algorithm maintains a priority queue of contiguous regions of unplaced dots. Regions are sorted
+by the lowest height an unplaced dot in that region could be placed at. We use golden section
+search to find the lowest dot in a region without checking all dots in a region. Placed
+dots are stored in a frontier data structure that allows fast querying of placed dots along the
+top surface of the swarm. The frontier automatically prunes interior dots that we can guarantee
+will not intersect with any remaining unplaced dots. Stacking of groups is achieved by queueing
+regions from each group separately and applying a penalty term to the height of dots from higher
+groups (see the \code{cohesion} parameter).
 }
 \seealso{
 Other dotplot layouts:
@@ -145,6 +124,7 @@ Other dotplot layouts:
 \code{\link[=layout_bar]{layout_bar()}},
 \code{\link[=layout_bin]{layout_bin()}},
 \code{\link[=layout_hex]{layout_hex()}},
+\code{\link[=layout_strata]{layout_strata()}},
 \code{\link[=layout_weave]{layout_weave()}}
 }
 \concept{dotplot layouts}

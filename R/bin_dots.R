@@ -17,8 +17,6 @@ NULL
 #' @param y <[numeric]> *y* values (same length as `x`).
 #' @param binwidth <scalar [numeric]> Bin (dot) width.
 #' @inheritDotParams layout_bin -dots -maxheight
-#' @inheritDotParams layout_weave -dots -maxheight
-#' @inheritDotParams layout_hex -dots -maxheight
 #' @inheritDotParams layout_bar -dots -maxheight
 #' @inheritDotParams layout_swarm -dots -maxheight
 #' @inheritDotParams layout_strata -dots -maxheight
@@ -261,7 +259,7 @@ method(setup_dotplot, layout_strata) = function(layout, binwidth, ...) {
 }
 
 #' Helper for setting up swarm layout `dots`
-#' @seealso [method(setup_dotplot, layout_swarm)], [method(setup_dotplot, layout_strata)]
+#' See `method(setup_dotplot, layout_swarm)`, `method(setup_dotplot, layout_strata)`
 #' @noRd
 setup_swarm_dots = function(layout, dotplot, build_swarm, ...) {
   if (dotplot$binwidth == 0) return(layout@dots)

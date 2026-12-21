@@ -15,3 +15,5 @@ tests/testthat/Rplots.pdf
 docs/reference/Rplot*.png
 compile_flags.txt
 .vscode/
+compile_commands.json
+.cache

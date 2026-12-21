@@ -319,7 +319,6 @@ get_subguide_axis_position = function(side, position, orientation) {
 }
 
 #' modified version of ggplot2:::draw_axis for use by subguide_axis
-#' @importFrom rlang :=
 #' @noRd
 draw_subguide_axis = function(
   break_positions, break_labels, aes, opp, axis_position, theme,

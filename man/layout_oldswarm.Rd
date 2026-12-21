@@ -38,7 +38,7 @@ of \code{"top"}, \code{"bottom"}, or \code{"both"}.}
 
 \item{overlaps}{<\link[=character]{string}> How to handle overlapping dots or bins in the \link[=layout_bin]{bin},
 \link[=layout_weave]{weave}, and \link[=layout_hex]{hex} layouts (dots never overlap in the
-\link[=layout_swarm]{swarm} or \link[=layout_bar]{bar} layouts).
+\link[=layout_swarm]{swarm}, \link[=layout_strata]{strata}, or \link[=layout_bar]{bar} layouts).
 For the purposes of this argument, dots are only considered to be overlapping
 if they would be overlapping when \code{dotsize = 1} and \code{stackratio = 1}; i.e.
 if you set those arguments to other values, overlaps may still occur.
@@ -47,7 +47,7 @@ One of: \itemize{
 (usually only slightly) in the \link[=layout_bin]{bin}, \link[=layout_weave]{weave}, and
 \link[=layout_hex]{hex} layouts.
 \item \code{"nudge"}: nudge overlapping dots out of the way. Overlaps are avoided
-using a constrained optimization which minimizes the squared distance of
+using a fast iterative algorithm that minimizes the squared distance of
 dots to their desired positions, subject to the constraint that adjacent
 dots do not overlap.
 }}

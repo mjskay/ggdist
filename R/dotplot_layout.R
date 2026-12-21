@@ -145,7 +145,7 @@ layout_bin = new_dotplot_layout_class(
 #' Weave dotplot layout with aligned rows and exact (when `overlaps = "keep"`) or near-exact (when
 #' `overlaps = "nudge"`) dot placement.
 #' @template description-dotplot-layout
-#' @inheritParams layout_bin
+#' @inheritDotParams layout_bin
 #' @return <[dotplot_layout]> object of class `layout_weave`.
 layout_weave = new_dotplot_layout_class(
   "layout_weave",
@@ -162,7 +162,7 @@ layout_weave = new_dotplot_layout_class(
 #' @description
 #' Hexagonal dotplot layout.
 #' @template description-dotplot-layout
-#' @inheritParams layout_bin
+#' @inheritDotParams layout_bin
 #' @return <[dotplot_layout]> object of class `layout_hex`.
 layout_hex = new_dotplot_layout_class(
   "layout_hex",

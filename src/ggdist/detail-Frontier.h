@@ -99,7 +99,7 @@ class Frontier {
   template<Direction d>
   auto first_at_or_above(Branch& branch, const EpsDouble x) -> typename Branch::iterator {
     return std::lower_bound(
-      branch.begin(), branch.end(), Dot{x, d == REV ? -INF : INF}, greater_<d, Dot>
+      branch.begin(), branch.end(), Dot{x, {d == REV ? -INF : INF}}, greater_<d, Dot>
     );
   }
 

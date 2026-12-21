@@ -256,6 +256,7 @@ rev_order = function(x) {
 #' @param ... parallel orderable vectors indicating groups
 #' @returns sequential indices starting from 1 giving the group id of each element, ordered
 #' by the first element of `...`, then the second, and so on.
+#' @noRd
 interact = function(...) {
   vec_rank(data_frame0(...), ties = "dense")
 }
@@ -264,6 +265,7 @@ interact = function(...) {
 #' @param group_ids vector of group ids
 #' @returns returns a vector of the same length as `group_ids` giving the size of each group
 #' for each element.
+#' @noRd
 n_in_group = function(group_ids) {
   vec_rank(group_ids, ties = "max") - vec_rank(group_ids, ties = "min") + 1L
 }
@@ -273,6 +275,7 @@ n_in_group = function(group_ids) {
 #' @returns returns a vector of the same length as `group_ids` giving the index of that element
 #' within its group; i.e. for each unique value in groups, the first element will get the index
 #' `0`, the second `1`, etc.
+#' @noRd
 zero_index_in_group = function(group_ids) {
   vec_rank(group_ids, ties = "sequential") - vec_rank(group_ids, ties = "min")
 }
@@ -282,6 +285,7 @@ zero_index_in_group = function(group_ids) {
 #' @returns returns a vector of the same length as `group_ids` giving the index of that element
 #' within its group; i.e. for each unique value in groups, the first element will get the index
 #' `1`, the second `2`, etc.
+#' @noRd
 index_in_group = function(group_ids) {
   zero_index_in_group(group_ids) + 1L
 }
@@ -364,6 +368,7 @@ seq_interleaved_from_n = function(n) {
 #' `seq_interleaved_from_1(n)` is equivalent to `seq_interleaved_grouped(rep(1, n))`
 #' `seq_interleaved_from_n(n)` is equivalent to `seq_interleaved_grouped(rep(1, n), from_n = TRUE)`
 #' @noRd
+#' @importFrom utils head
 seq_interleaved_grouped = function(group_ids, bin_ids = 1L, from_n = FALSE, rev_bins = FALSE) {
   n = length(group_ids)
   if (n <= 1L) return(seq_len(n))
@@ -417,6 +422,7 @@ seq_interleaved_centered = function(n) {
 #' of the `group_ids` in that bin, from the middle out.
 #' `seq_interleaved_centered(n)` is equivalent to `seq_interleaved_centered_grouped(rep(1, n))`
 #' @noRd
+#' @importFrom utils head
 seq_interleaved_centered_grouped = function(group_ids, bin_ids = 1L) {
   n = length(group_ids)
   if (n <= 1L) return(seq_len(n))

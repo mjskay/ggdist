@@ -4,18 +4,13 @@
 \alias{layout_hex}
 \title{Hexagonal dotplot layout}
 \usage{
-layout_hex(
-  dots = data.frame(x = numeric(), y = numeric(), group = integer(), order = integer()),
-  maxheight = Inf,
-  heightratio = 1,
-  stackratio = 1,
-  side = "top",
-  overlaps = "nudge",
-  span = 0
-)
+layout_hex(...)
 }
 \arguments{
-\item{dots}{<\link{data.frame}> Positions of dots. Not typically passed directly: this
+\item{...}{
+  Arguments passed on to \code{\link{layout_bin}}
+  \describe{
+    \item{\code{dots}}{<\link{data.frame}> Positions of dots. Not typically passed directly: this
 data structure is prepared and passed to the layout by dotplot layout functions
 like \code{\link[=bin_dots]{bin_dots()}} and \code{\link[=find_dotplot_binwidth]{find_dotplot_binwidth()}}. Has columns:
 \itemize{
@@ -24,21 +19,16 @@ like \code{\link[=bin_dots]{bin_dots()}} and \code{\link[=find_dotplot_binwidth]
 \item \code{group} <\link{integer}> Indices of stacked groups of dots in the layout.
 \item \code{order} <\link{integer}> Data order from the original input data.
 }}
-
-\item{maxheight}{<scalar \link{numeric}> maximum height of the dotplot layout.}
-
-\item{heightratio}{<scalar \link{numeric}> Ratio of vertical distance between dot centers to bin (dot)
+    \item{\code{maxheight}}{<scalar \link{numeric}> maximum height of the dotplot layout.}
+    \item{\code{heightratio}}{<scalar \link{numeric}> Ratio of vertical distance between dot centers to bin (dot)
 width.}
-
-\item{stackratio}{<scalar \link{numeric}> Ratio of vertical distance between dot centers to bin (dot)
+    \item{\code{stackratio}}{<scalar \link{numeric}> Ratio of vertical distance between dot centers to bin (dot)
 height.}
-
-\item{side}{<\link[=character]{string}> side where the dotplot layout should be placed. One
+    \item{\code{side}}{<\link[=character]{string}> side where the dotplot layout should be placed. One
 of \code{"top"}, \code{"bottom"}, or \code{"both"}.}
-
-\item{overlaps}{<\link[=character]{string}> How to handle overlapping dots or bins in the \link[=layout_bin]{bin},
+    \item{\code{overlaps}}{<\link[=character]{string}> How to handle overlapping dots or bins in the \link[=layout_bin]{bin},
 \link[=layout_weave]{weave}, and \link[=layout_hex]{hex} layouts (dots never overlap in the
-\link[=layout_swarm]{swarm} or \link[=layout_bar]{bar} layouts).
+\link[=layout_swarm]{swarm}, \link[=layout_strata]{strata}, or \link[=layout_bar]{bar} layouts).
 For the purposes of this argument, dots are only considered to be overlapping
 if they would be overlapping when \code{dotsize = 1} and \code{stackratio = 1}; i.e.
 if you set those arguments to other values, overlaps may still occur.
@@ -47,12 +37,11 @@ One of: \itemize{
 (usually only slightly) in the \link[=layout_bin]{bin}, \link[=layout_weave]{weave}, and
 \link[=layout_hex]{hex} layouts.
 \item \code{"nudge"}: nudge overlapping dots out of the way. Overlaps are avoided
-using a constrained optimization which minimizes the squared distance of
+using a fast iterative algorithm that minimizes the squared distance of
 dots to their desired positions, subject to the constraint that adjacent
 dots do not overlap.
 }}
-
-\item{span}{<scalar \link{numeric}> Non-negative smoothing/spacing parameter expressed as a
+    \item{\code{span}}{<scalar \link{numeric}> Non-negative smoothing/spacing parameter expressed as a
 fraction. The specific use and default value (\code{waiver()}) depend on the
 \code{layout}:
 \itemize{
@@ -74,6 +63,7 @@ equivalent to Wilkinson's recommendation, which smooths bins that are at most
 (default: 0.9). Values are typically between \code{0} and \code{1}. Use smaller values to
 increase the spacing between bars.
 }}
+  }}
 }
 \value{
 <\link{dotplot_layout}> object of class \code{layout_hex}.
@@ -93,6 +83,7 @@ Other dotplot layouts:
 \code{\link[=dotplot_layout]{dotplot_layout()}},
 \code{\link[=layout_bar]{layout_bar()}},
 \code{\link[=layout_bin]{layout_bin()}},
+\code{\link[=layout_strata]{layout_strata()}},
 \code{\link[=layout_swarm]{layout_swarm()}},
 \code{\link[=layout_weave]{layout_weave()}}
 }

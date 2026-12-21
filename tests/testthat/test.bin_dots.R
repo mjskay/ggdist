@@ -199,11 +199,11 @@ test_that("bin layouts work", {
 
 test_that("swarm layout works", {
   ref = data.frame(
-    x = 1:5,
-    y = c(1, 2.73205080756888, 1, 2.73205080756888,  1),
+    x = 1:6 * sqrt(3),
+    y = c(1, 2, 1, 2, 1, 2),
     group = 1L
   )
-  expect_equal(bin_dots(1:5, 0, binwidth = 2, layout = "swarm"), ref)
+  expect_equal(bin_dots(1:6 * sqrt(3), 0, binwidth = 2, layout = "swarm"), ref)
 
   ref = data.frame(
     x = 1:7,
