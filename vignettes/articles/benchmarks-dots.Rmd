@@ -49,8 +49,8 @@ layouts = list(
   bin = layout_bin(),
   weave = layout_weave(),
   hex = layout_hex(),
-  swarm_3 = layout_swarm(strata = 3),
-  swarm_inf = layout_swarm(strata = Inf),
+  strata = layout_strata(),
+  swarm = layout_swarm(),
   beeswarm = layout_oldswarm()
 )
 ```

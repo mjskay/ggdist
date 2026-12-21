@@ -168,7 +168,7 @@ test_that("bin nudging works", {
 
 
 test_that("binwidth = 0 works", {
-  for (layout in list("bin", "bar", "weave", "hex", layout_swarm(strata = 5), layout_swarm(strata = Inf))) {
+  for (layout in list("bin", "bar", "weave", "hex", "strata", "swarm")) {
     expect_equal(
       bin_dots(c(0,1,1,1,2,3), binwidth = 0, layout = !!layout)[c("x", "y")],
       data.frame(x = c(0,1,1,1,2,3), y = 0)
@@ -203,7 +203,7 @@ test_that("swarm layout works", {
     y = c(1, 2.73205080756888, 1, 2.73205080756888,  1),
     group = 1L
   )
-  expect_equal(bin_dots(1:5, 0, binwidth = 2, layout = layout_swarm(strata = Inf)), ref)
+  expect_equal(bin_dots(1:5, 0, binwidth = 2, layout = "swarm"), ref)
 
   ref = data.frame(
     x = 1:7,
@@ -212,6 +212,7 @@ test_that("swarm layout works", {
   )
   expect_equal(bin_dots(1:7, 0, binwidth = 1, layout = "swarm"), ref)
 })
+
 
 
 test_that("old beeswarm layout works", {
@@ -234,46 +235,53 @@ test_that("old beeswarm layout works", {
 
 test_that("stratified swarm layout works", {
   ref = data.frame(
+    x = 1:5,
+    y = c(1, 3, 1, 3,  1),
+    group = 1L
+  )
+  expect_equal(bin_dots(1:5, 0, binwidth = 2, layout = "strata"), ref)
+
+  ref = data.frame(
     x = 1:7,
     y = c(1.5, 7.5, 4.5, 1.5, 7.5, 4.5, 1.5),
     group = 1L
   )
-  expect_equal(bin_dots(1:7, 0, binwidth = 3, layout = layout_swarm(strata = 4)), ref)
+  expect_equal(bin_dots(1:7, 0, binwidth = 3, layout = layout_strata(strata = 4)), ref)
 
   ref = data.frame(
     x = 1:7,
     y = 0.5,
     group = 1L
   )
-  expect_equal(bin_dots(1:7, 0, binwidth = 1, layout = layout_swarm(strata = 4)), ref)
+  expect_equal(bin_dots(1:7, 0, binwidth = 1, layout = layout_strata(strata = 4)), ref)
 
   ref = data.frame(
     x = 1:9,
     y = rep_len(c(1, 3), 9),
     group = 1L
   )
-  expect_equal(bin_dots(1:9, 0, binwidth = 2, layout = layout_swarm(strata = 4)), ref)
+  expect_equal(bin_dots(1:9, 0, binwidth = 2, layout = layout_strata(strata = 4)), ref)
 
   ref = data.frame(
     x = 1:9,
     y = rep_len(c(1, 2.75), 9),
     group = 1L
   )
-  expect_equal(bin_dots(1:9, 0, binwidth = 2, layout = layout_swarm(strata = 8)), ref)
+  expect_equal(bin_dots(1:9, 0, binwidth = 2, layout = layout_strata(strata = 8)), ref)
 
   ref = data.frame(
     x = c(1, 2, 2, 3),
     y = c(0.12625, 0.37875, -0.63125, 0.12625),
     group = 1L
   )
-  expect_equal(bin_dots(c(1,2,2,3), 0, binwidth = 1.01, side = "both", layout = layout_swarm(strata = 4)), ref)
+  expect_equal(bin_dots(c(1,2,2,3), 0, binwidth = 1.01, side = "both", layout = layout_strata(strata = 4)), ref)
 
   ref = data.frame(
     x =     c(1,  1, 1, 1,  1,  2, 2, 2, 2,  2, 3, 3,  3,  3, 3),
     y =     c(0, -2, 1, 2, -1, -2, 2, 0, 1, -1, 1, 0, -2, -1, 2),
     group = c(1,  2, 1, 2,  1,  2, 2, 1, 1,  1, 2, 1,  2,  1, 2)
   )
-  expect_equal(bin_dots(ref$x, 0, group = ref$group, binwidth = 1, side = "both", layout = layout_swarm(strata = 4)), ref)
+  expect_equal(bin_dots(ref$x, 0, group = ref$group, binwidth = 1, side = "both", layout = layout_strata(strata = 4)), ref)
 })
 
 test_that("dots spaced at the binwidth work", {
@@ -285,7 +293,7 @@ test_that("dots spaced at the binwidth work", {
   )
   expect_equal(bin_dots(ref$x, binwidth = 0.1, layout = "bin"), ref)
   expect_equal(bin_dots(ref$x, binwidth = 0.1, layout = "swarm"), ref[c("x", "y", "group")])
-  expect_equal(bin_dots(ref$x, binwidth = 0.1, layout = "swarm", strata = 1), ref[c("x", "y", "group")])
+  expect_equal(bin_dots(ref$x, binwidth = 0.1, layout = "strata", strata = 1), ref[c("x", "y", "group")])
 })
 
 test_that("small bins work", {

@@ -254,55 +254,38 @@ layout_oldswarm = new_dotplot_layout_class(
   parent = dotplot_layout
 )
 
-#' Stackable beeswarm dotplot layout
+#' Stackable compact beeswarm dotplot layout
 #' @description
-#' Fast, stackable, compact beeswarm dotplot layout with optional stratification.
+#' Fast, stackable compact beeswarm dotplot layout.
 #' @template description-dotplot-layout
 #' @inheritParams dotplot_layout
-#' @param strata <scalar [numeric]> \eqn{\ge 1}: a postive integer giving the number of strata to use
-#' per 1 dot height. Given `y_spacing` representing the vertical distance between the centers of two
-#' dots stacked directly on top of each other (the dot height times the `stackratio`), strata
-#' operates as follows:
-#' - `strata = 1` will yield a swarm with aligned rows of dots stacked on top of each other.
-#' - `strata = k` for \eqn{1 < k < \infty} will place dots at heights that are multiples of
-#'   `y_spacing / strata.
-#' - `strata = Inf` will place dots using a stackable variation on the compact swarm algorithm
-#'   (see *Details*).
-#' @param cohesion <scalar [numeric]> \eqn{\ge 0} and \eqn{\le 1}: Cohesion of stacked dot groups
-#' when `strata = Inf`, given as a fraction of `y_spacing`, the vertical distance between the
-#' centers of two dots stacked directly on top of each other (the dot height times the
-#' `stackratio`). A `cohesion` of `1` keeps dots from the same group together, but may introduce
-#' gaps in the layout where one group is stacked on top of another. Lower cohesion trades off
-#' maintaining the stacking order of groups for a tighter overall layout with fewer gaps. A
-#' `cohesion` of `0.5` (the default) is often a reasonable compromise. This parameter controls a
-#' penalty term added to dot heights when picking the next dot to place such that the height of a
-#' dot in group \eqn{i} that could be placed at height `y` if it were in group \eqn{i - 1} (the
-#' group below it) is treated as if it had a height of `y + cohesion * y_spacing`.
+#' @param cohesion <scalar [numeric]> \eqn{\ge 0} and \eqn{\le 1}: Cohesion of stacked dot groups,
+#' given as a fraction of `y_spacing`, the vertical distance between the centers of two dots stacked
+#' directly on top of each other (the dot height times the `stackratio`). A `cohesion` of `1` keeps
+#' dots from the same group together, but may introduce gaps in the layout where one group is
+#' stacked on top of another. Lower cohesion trades off maintaining the stacking order of groups for
+#' a tighter overall layout with fewer gaps. A `cohesion` of `0.5` (the default) is often a
+#' reasonable compromise. This parameter controls a penalty term added to dot heights when picking
+#' the next dot to place such that the height of a dot in group \eqn{i} that could be placed at
+#' height `y` if it were in group \eqn{i - 1} (the group below it) is treated as if it had a height
+#' of `y + cohesion * y_spacing`.
 #' @details
-#' `layout_swarm` is a stackable, exact-*x*-position, compact beeswarm layout. It uses one of two
-#' layout algorithms, depending on the value of `strata`. Both algorithms position dots in exactly
-#' their original data position and create compact layouts that do not have a "lean" (the visual
-#' artifact created by some beeswarm layouts based on the order that dots are placed in). Both
-#' algorithms allow groups of dots to be stacked on top of each other in an order determined by the
-#' value of `dots$group`.
+#' `layout_swarm` is a stackable, exact-data-position-preserving compact beeswarm layout. It
+#' positions dots at exactly their original data values and creates compact layouts that do not
+#' have a "lean" (the visual artifact created by some beeswarm layouts based on the order that dots
+#' are placed). The layout allows groups of dots to be stacked on top of each other in an order
+#' determined by the value of `dots$group`.
 #'
-#' **When `strata` is finite**, a *stratified* layout algorithm is used. This algorithm places dots
-#' in alternating left/right sweeps along grid lines, greedily placing the next non-overlapping dot
-#' that is closest in *x* position to the most recently-placed dot in the same row. The distance
-#' between grid lines is `y_spacing / strata`, where `y_spacing` is the vertical distance between
-#' the centers of two dots stacked directly on top of each other (the dot height times the
-#' `stackratio`).
-#'
-#' **When `strata` is `Inf`**, an algorithm inspired by the the "compact swarm" algorithm in
-#' \pkg{beeswarm} is used, rewritten to improve performance and to allow for stacking of groups.
-#' This algorithm maintains a priority queue of contiguous regions of unplaced dots. Regions are
-#' prioritized by the lowest height an unplaced dot in that region can be placed at. We use golden
-#' section search to find the lowest dot in a region without checking all dots in a region. Placed
-#' dots are stored in a frontier sorted by x position. As dots are placed, we prune dots from
-#' the frontier that are low enough that we can guarantee they will not intersect with any remaining
-#' unplaced dots. Stacking of groups is achieved by queueing regions from each group separately and
-#' applying a penalty term to the height of regions corresponding to higher groups (see the
-#' `cohesion` parameter).
+#' `layout_swarm` uses an algorithm inspired by the the "compact swarm" algorithm from
+#' \pkg{beeswarm}, rewritten to improve performance and to allow for stacking of groups. This
+#' algorithm maintains a priority queue of contiguous regions of unplaced dots. Regions are sorted
+#' by the lowest height an unplaced dot in that region could be placed at. We use golden section
+#' search to find the lowest dot in a region without checking all dots in a region. Placed
+#' dots are stored in a frontier data structure that allows fast querying of placed dots along the
+#' top surface of the swarm. The frontier automatically prunes interior dots that we can guarantee
+#' will not intersect with any remaining unplaced dots. Stacking of groups is achieved by queueing
+#' regions from each group separately and applying a penalty term to the height of dots from higher
+#' groups (see the `cohesion` parameter).
 #' @return <[dotplot_layout]> object of class `layout_swarm`.
 layout_swarm = new_dotplot_layout_class(
   "layout_swarm",
@@ -322,11 +305,6 @@ layout_swarm = new_dotplot_layout_class(
       setter = NULL,
       getter = \(self) self@xs
     ),
-    strata = new_property(
-      class_numeric,
-      validator = validate_positive_scalar_integerish,
-      default = Inf
-    ),
     cohesion = new_property(
       class_numeric,
       validator = validate_unit_scalar,
@@ -335,7 +313,47 @@ layout_swarm = new_dotplot_layout_class(
   )
 )
 
-#' Split x into groups so that `layout_swarm` can plot groups in order
+#' Stratified beeswarm dotplot layout
+#' @description
+#' Fast, stratified beeswarm dotplot layout.
+#' @template description-dotplot-layout
+#' @inheritParams dotplot_layout
+#' @param strata <scalar [numeric]> \eqn{\ge 1}: a postive integer giving the number of strata to
+#' use per 1 dot height. Given `y_spacing` representing the vertical distance between the centers of
+#' two dots stacked directly on top of each other (the dot height times the `stackratio`), strata
+#' operates as follows:
+#' - `strata = 1` will yield a swarm with aligned rows of dots stacked on top of each other.
+#' - `strata = k` \eqn{> 1} will place dots at heights that are multiples of `y_spacing / strata.
+#'   (see *Details*).
+#' @details
+#' `layout_strata` is a stratified, exact-data-position-preserving beeswarm layout. It
+#' positions dots at exactly their original data values and creates layouts with visible strata
+#' (i.e. rows when the data is on the *x* axis) and which do not have a "lean" (the visual artifact
+#' created by some beeswarm layouts based on the order that dots are placed). The layout allows
+#' groups of dots to be stacked on top of each other in an order determined by the value of
+#' `dots$group`.
+#'
+#' `layout_strata` places dots in alternating left/right sweeps along grid lines, greedily placing
+#' the next non-overlapping dot that is closest in to the most recently-placed dot in the same row.
+#' The distance between grid lines is `y_spacing / strata`, where `y_spacing` is the vertical
+#' distance between the centers of two dots stacked directly on top of each other (the dot height
+#' times the `stackratio`).
+#' @return <[dotplot_layout]> object of class `layout_strata`.
+layout_strata = new_dotplot_layout_class(
+  "layout_strata",
+  parent = dotplot_layout,
+  properties = list(
+    dots = layout_swarm@properties$dots,
+    xs = layout_swarm@properties$xs,
+    strata = new_property(
+      class_numeric,
+      validator = validate_positive_scalar_integerish,
+      default = 1L
+    )
+  )
+)
+
+#' Split x into groups so that `layout_swarm` and `layout_strata` can plot groups in order
 #' @description
 #' Split `x` by `group` so that we don't have to recompute these splits when
 #' doing `find_dotplot_binwidth()`. The stratified swarm layout differs from

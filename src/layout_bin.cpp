@@ -61,24 +61,24 @@ SEXP nudge_bins_(
     groups.emplace_back(BinGroup{xs[i], 0.0, weights[i], 1_z});
   }
 
-  // Iteratively refine the bin groups by merging adjacent overlapping groups. We progressively
-  // build up a weighted mean of bin offsets as we merge bin groups, which gives us the value
-  // minimizing the mean-squared error of the offsets in a group without revisiting all points in
-  // each bin group when we merge two groups.
+  // Iteratively refine the bin groups by merging adjacent overlapping groups. We proceed from the
+  // left to the right, merging the next group into the current one if they overlap (and stepping
+  // backward if that causes the left edge of this group to move backward). We progressively build
+  // up a weighted mean of bin offsets as we merge bin groups, which gives us the value minimizing
+  // the weighted mean-squared error of the offsets in a group without revisiting all points in each
+  // bin group when we merge two groups.
   for (
     auto group = groups.begin(), next_group = group + 1;
     next_group != groups.end();
     next_group = group + group->n
   ) {
-    // Minimum x0 of a dot added at the end of this group: all offsets in a group are relative to a
-    // sequence of `x0`s starting from the beginning of the group with exactly `width` between
-    // consecutive values.
-    const auto min_next_x0 = group->x0 + width * group->n;
-    if (min_next_x0 + group->offset > next_group->x0 + next_group->offset) {
-      // This bin group overlaps the next one, so merge them.
+    // x position of a dot added at the end of this group
+    const auto next_x_in_group = group->x0 + width * group->n;
+    if (next_x_in_group + group->offset > next_group->x0 + next_group->offset) {
+      // This bin group overlaps the next group, so merge them.
       // Adjust the next group's `offset` to be relative to next value in the current group's
-      // sequeunce of `x0`s before we merge them.
-      next_group->offset += next_group->x0 - min_next_x0;
+      // sequence of `x` positions before we merge them.
+      next_group->offset += next_group->x0 - next_x_in_group;
       // To avoid visiting every group member when groups are merged, we only update `offset` and
       // `weight` for the first member of each group, and we only update `n` for the first and last
       // members of each group. Values of those elements for interior bins in a group are invalid.

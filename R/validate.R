@@ -28,8 +28,8 @@ validate_not_na = function(value) {
 }
 
 validate_positive_scalar_integerish = function(value) {
-  validate_positive_scalar(value) %||% if (!is.infinite(value) && as.integer(value) != value) {
-    "must be an integer or integer-like."
+  validate_positive_scalar(value) %||% if (!isTRUE(is.finite(value) && as.integer(value) == value)) {
+    "must be a positive integer or integer-like."
   }
 }
 

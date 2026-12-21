@@ -21,6 +21,7 @@ NULL
 #' @inheritDotParams layout_hex -dots -maxheight
 #' @inheritDotParams layout_bar -dots -maxheight
 #' @inheritDotParams layout_swarm -dots -maxheight
+#' @inheritDotParams layout_strata -dots -maxheight
 #' @param group <[orderable vector][xtfrm]> group identifiers (same length as `x`). The group each
 #' `x` value belongs to. If there is more than one group, dots are laid out in stacks in increasing
 #' order of [`xtfrm`]`(group)`.
@@ -44,7 +45,7 @@ NULL
 #' - `x`: the x position of each dot
 #' - `y`: the y position of each dot
 #' - `bin`: a unique number associated with each bin
-#'   (supplied but not used when `layout = "swarm"`)
+#'   (supplied but not used when `layout = "swarm"` or `"strata"`)
 #'
 #' @seealso [find_dotplot_binwidth()] for an algorithm that finds good bin widths
 #' to use with this function; [geom_dotsinterval()] for geometries that use
@@ -77,7 +78,7 @@ bin_dots = function(
   group = 1L,
   heightratio = 1,
   stackratio = 1,
-  layout = c("bin", "weave", "hex", "swarm", "bar"),
+  layout = c("bin", "weave", "hex", "swarm", "strata", "bar"),
   side = c("topright", "top", "right", "bottomleft", "bottom", "left", "topleft", "bottomright", "both"),
   orientation = c("horizontal", "vertical", "y", "x")
 ) {
@@ -203,19 +204,19 @@ method(setup_dotplot, layout_bin | layout_bar) = function(layout, binwidth, ...)
   dotplot
 }
 
-## setup_dotplot for swarm -----------------------------------------
+## setup_dotplot for swarms -----------------------------------------
 
 #' Initialize old beeswarm dotplot layout
 #' @inheritParams setup_dotplot
 #' @return <[list]> properties of this dotplot  (see `setup_dotplot()`), with additional elements:
-#' - `dots`: <[data.frame]> data frame with `x` and `y` columns giving the positions of dots in the swarm
+#' - `dots`: <[data.frame]> with `x` and `y` columns giving the positions of dots in the swarm
 #' - `height`: <scalar [numeric]> height of the tallest bin in this dotplot
 #' @noRd
 method(setup_dotplot, layout_oldswarm) = function(layout, binwidth, ...) {
   stop_if_not_installed("beeswarm", '{.fn ggdist::layout_oldswarm}')
 
   dotplot = setup_dotplot(super(layout, dotplot_layout), binwidth, ...)
-  dotplot$dots = beeswarm::swarmy(
+  dots = beeswarm::swarmy(
     layout@dots$x,
     0,
     xsize = dotplot$binwidth,
@@ -225,37 +226,54 @@ method(setup_dotplot, layout_oldswarm) = function(layout, binwidth, ...) {
     side = switch(layout@side, top = 1, bottom = -1, both = 0),
     compact = TRUE
   )
-  dotplot$dots = recenter_swarm_clusters(layout, dotplot, dotplot$dots)
+  dotplot$dots = recenter_swarm_clusters(layout, dotplot, dots)
   dotplot$height = get_swarm_height(layout, dotplot, dotplot$dots)
 
+  dotplot
+}
+
+#' Initialize compact swarm dotplot layout
+#' @inheritParams setup_dotplot
+#' @return <[list]> properties of this dotplot  (see `setup_dotplot()`), with additional elements:
+#' - `dots`: <[data.frame]> with `x` and `y` columns giving the positions of dots in the swarm
+#' - `height`: <scalar [numeric]> height of the tallest bin in this dotplot
+#' @noRd
+method(setup_dotplot, layout_swarm) = function(layout, binwidth, ...) {
+  dotplot = setup_dotplot(super(layout, dotplot_layout), binwidth, ...)
+  dots = setup_swarm_dots(layout, dotplot, compact_swarm_, group_penalty = layout@cohesion)
+  dotplot$dots = recenter_swarm_clusters(layout, dotplot, dots)
+  dotplot$height = get_swarm_height(layout, dotplot, dotplot$dots)
   dotplot
 }
 
 #' Initialize stratified swarm dotplot layout
 #' @inheritParams setup_dotplot
 #' @return <[list]> properties of this dotplot  (see `setup_dotplot()`), with additional elements:
-#' - `dots`: <[data.frame]> data frame with `x` and `y` columns giving the positions of dots in the swarm
+#' - `dots`: <[data.frame]> with `x` and `y` columns giving the positions of dots in the swarm
 #' - `height`: <scalar [numeric]> height of the tallest bin in this dotplot
 #' @noRd
-method(setup_dotplot, layout_swarm) = function(layout, binwidth, ...) {
+method(setup_dotplot, layout_strata) = function(layout, binwidth, ...) {
   dotplot = setup_dotplot(super(layout, dotplot_layout), binwidth, ...)
-  if (binwidth == 0) {
-    dotplot$dots = layout@dots
-  } else {
-    dotplot$dots = stackable_swarm(
-      layout@xs,
-      0,
-      xsize = dotplot$binwidth,
-      ysize = dotplot$y_spacing,
-      side = switch(layout@side, top = 1, bottom = -1, both = 0),
-      strata = layout@strata,
-      cohesion = layout@cohesion
-    )
-    dotplot$dots = recenter_swarm_clusters(layout, dotplot, dotplot$dots)
-  }
+  dots = setup_swarm_dots(layout, dotplot, stratified_swarm_, strata = layout@strata)
+  dotplot$dots = recenter_swarm_clusters(layout, dotplot, dots)
   dotplot$height = get_swarm_height(layout, dotplot, dotplot$dots)
-
   dotplot
+}
+
+#' Helper for setting up swarm layout `dots`
+#' @seealso [method(setup_dotplot, layout_swarm)], [method(setup_dotplot, layout_strata)]
+#' @noRd
+setup_swarm_dots = function(layout, dotplot, build_swarm, ...) {
+  if (dotplot$binwidth == 0) return(layout@dots)
+
+  dots = build_swarm(
+    layout@xs,
+    xsize = dotplot$binwidth,
+    ysize = dotplot$y_spacing,
+    signed_side = switch(layout@side, top = 1, bottom = -1, both = 0),
+    ...
+  )
+  dots[order(dots$x), ]
 }
 
 #' Re-center swarm clusters for side = "both" in swarm layouts
@@ -286,7 +304,6 @@ get_swarm_height = function(layout, dotplot, dots) {
   dot_height = dotplot$y_spacing / layout@stackratio
   height_minus_1_dot + dot_height
 }
-
 
 # place_dots -------------------------------------------------------------
 
@@ -435,13 +452,12 @@ get_row_start_offset = function(layout, dotplot, n_dots) {
 
 ## place_dots for swarm -------------------------------------------------
 
-method(place_dots, layout_swarm | layout_oldswarm) = function(layout, dotplot) {
+method(place_dots, layout_swarm | layout_strata | layout_oldswarm) = function(layout, dotplot) {
   dots = layout@dots
   dots$x = dotplot$dots$x
   dots$y = dots$y + dotplot$y_start + dotplot$dots$y
   dots
 }
-
 
 # modified wilkinson methods ----------------------------------------------
 
@@ -712,34 +728,6 @@ wilkinson_smooth = function(x, b, binwidth, span = 0) {
   bin_runs = renumber_bins(bin_runs)
   locate_bins(bin_runs, x)
 }
-
-
-# stackable swarm -------------------------------------------------------------
-
-#' Stackable swarm layout using a either the stratified swarm or compact swarm algorithm.
-#' @param xs <[list] of [numeric]> groups of sorted x values
-#' @param y <[numeric]> y values (should be constant)
-#' @param xsize <scalar [numeric]> horizontal spacing between dots
-#' @param ysize <scalar [numeric]> vertical spacing between dots
-#' @param side <scalar [integer]> which side to place dots on: 0 = both, 1 = above, -1 = below
-#' @param strata <scalar [integer]> \eqn{\ge 1} number of fractional rows in the grid used to place
-#' dots. May be `Inf`, in which case a non-stratified compact swarm layout is used.
-#' @param cohesion <scalar [numeric]> between 0 and 1: proportion of a row used as a penalty
-#' for keeping groups together in stacked compact swarm layouts. 1 keeps groups together but
-#' may leave whitespace, 0 does not keep groups together but will be a more compact layout.
-#' @returns <[data.frame]> data frame with columns x and y giving the new positions
-#' @noRd
-stackable_swarm = function(xs, y, xsize, ysize = xsize, side = 1, strata = Inf, cohesion = 0.5) {
-  if (strata == Inf) {
-    dots = compact_swarm_(xs, xsize, ysize, side, group_penalty = cohesion)
-  } else {
-    dots = stratified_swarm_(xs, xsize, ysize, side, strata)
-  }
-  dots = dots[order(dots$x), ]
-  dots$y = dots$y + y
-  dots
-}
-
 
 # nudging for overlaps ------------------------------------------------
 

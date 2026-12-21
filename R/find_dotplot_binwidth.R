@@ -13,6 +13,7 @@
 #' @inheritDotParams layout_hex -dots -maxheight
 #' @inheritDotParams layout_bar -dots -maxheight
 #' @inheritDotParams layout_swarm -dots -maxheight
+#' @inheritDotParams layout_strata -dots -maxheight
 #'
 #' @details
 #' The dynamic bin selection algorithm uses a variety of heuristics and search algorithms to attempt
@@ -93,7 +94,7 @@ find_dotplot_binwidth = function(
   group = 1L,
   heightratio = 1,
   stackratio = 1,
-  layout = c("bin", "weave", "hex", "swarm", "bar"),
+  layout = c("bin", "weave", "hex", "swarm", "strata", "bar"),
   side = c("topright", "top", "right", "bottomleft", "bottom", "left", "topleft", "bottomright", "both")
 ) {
   out = .find_dotplot_binwidth(
@@ -120,7 +121,7 @@ find_dotplot_binwidth = function(
   group = 1L,
   heightratio = 1,
   stackratio = 1,
-  layout = c("bin", "weave", "hex", "swarm", "bar"),
+  layout = c("bin", "weave", "hex", "swarm", "strata", "bar"),
   side = c("topright", "top", "right", "bottomleft", "bottom", "left", "topleft", "bottomright", "both"),
   ...
 ) {

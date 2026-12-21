@@ -588,20 +588,24 @@ GeomDotsinterval = ggproto("GeomDotsinterval", GeomSlabinterval,
           off-axis from the bin center, giving a hexagonal layout. For
           an equilateral hexagonal packing, set `dotsize = k` and
           `stackratio = sqrt(3/4) / k` for some `k` (e.g. `0.9`).
-        \\item `"swarm"` or [layout_swarm()]: uses a stackable, stratified beeswarm layout inspired by
+        \\item `"swarm"` or [layout_swarm()]: uses a stackable, compact beeswarm layout inspired by
           the `"compactswarm"` layout from [beeswarm][beeswarm::beeswarm()], rewritten to be faster,
-          to allow stacking groups, and to improve visual symmetry when `side = "both"`. Ensures dot
-          are positioned exacty at their underlying data values. Does not maintain alignment of rows
-          or columns (unless `strata = 1`, which will maintain row alignment), but can be more
-          compact, especially for sample data (as opposed to quantile dotplots of theoretical
-          distributions, which may look better with `"bin"`, `"weave"`, or `"hex"`).
+          to allow stacking groups, to reduce visual artifacts, and to improve visual symmetry when
+          `side = "both"`. Ensures dots are positioned exacty at their underlying data values. Does
+          not maintain alignment of rows or columns, but can be more compact, especially for sample
+          data (as opposed to quantile dotplots of theoretical distributions, which may look better
+          with `"strata"`, `"bin"`, `"weave"`, or `"hex"`).
+        \\item `"strata"` or [layout_strata()]: uses a stackable, stratified beeswarm layout.
+          Ensures dots are positioned exacty at their underlying data values. Maintains alignment of
+          rows, and may look more symmetric for quantile dotplots of theoretical distributions
+          compared to `"swarm"`, but may be less compact than `"swarm"`.
         \\item `"bar"` or [layout_bar()]: for discrete distributions, lays out duplicate values in
           rectangular bars.
       }'),
     overlaps = glue_doc('
       <[string][character]> How to handle overlapping dots or bins in the [bin][layout_bin],
       [weave][layout_weave], and [hex][layout_hex] layouts (dots never overlap in the
-      [swarm][layout_swarm] or [bar][layout_bar] layouts).
+      [swarm][layout_swarm], [strata][layout_strata], or [bar][layout_bar] layouts).
       For the purposes of this argument, dots are only considered to be overlapping
       if they would be overlapping when `dotsize = 1` and `stackratio = 1`; i.e.
       if you set those arguments to other values, overlaps may still occur.

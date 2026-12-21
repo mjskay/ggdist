@@ -358,13 +358,13 @@ test_that("dot order is correct", {
     p + geom_dots(aes(order = g), layout = "weave", linewidth = 5)
   )
 
-  vdiffr::expect_doppelganger("grid swarm dot order",
-    p + geom_dots(aes(order = g), layout = layout_swarm(strata = 3), linewidth = 5)
+  vdiffr::expect_doppelganger("stratified swarm dot order",
+    p + geom_dots(aes(order = g), layout = layout_strata(strata = 3), linewidth = 5)
   )
 
   skip_if_sensitive_to_density()
   vdiffr::expect_doppelganger("compact swarm dot order",
-    p + geom_dots(aes(order = g), layout = layout_swarm(strata = Inf), linewidth = 5)
+    p + geom_dots(aes(order = g), layout = "swarm", linewidth = 5)
   )
 
 })
