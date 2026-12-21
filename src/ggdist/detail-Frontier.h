@@ -268,7 +268,7 @@ class Frontier {
     if (!top) return {};
     return {
       std::reverse_iterator{&*first_at_or_above<d>(top->branch[d], x)},
-      std::reverse_iterator{&top->branch[d].front()}
+      std::reverse_iterator{&*top->branch[d].begin()}
     };
   }
 
