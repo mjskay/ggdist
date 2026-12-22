@@ -44,14 +44,12 @@ Major changes:
   * Sequeunces used by `"weave"` to determine initial dot positions are now vectorized, leading to
     substantial speedups for large dotplots.
 
-Minor changes:
+Internal changes:
 
 * `auto_partial()` can now wrap `{S7}` class constructors.
 * Require R >= 4.2 (needed for latest `{S7}`) and use the base pipe (`|>`) instead of `{magrittr}`
   pipe (`%>%`).
-
-Internal changes:
-
+* Move to C++20.
 * Ensure duplicate points in paths are removed before drawing (e.g. when slabs are split up). This
   does not change the appearance of output but should (hopefully) make snapshot testing across
   different graphical devices / platforms more reliable.

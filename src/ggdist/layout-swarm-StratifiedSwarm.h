@@ -62,7 +62,7 @@ class StratifiedSwarm {
     const double ysize,
     const int signed_side,
     const std::ptrdiff_t strata,
-    const std::function<void()>& check_interrupt
+    std::invocable auto&& check_interrupt = []() {}
   )
     : xs_list{xs_list},
       xsize{xsize},
@@ -70,7 +70,7 @@ class StratifiedSwarm {
       both{signed_side == 0},
       side{Side::from_signed(signed_side)},
       strata{strata},
-      check_interrupt{check_interrupt} {};
+      check_interrupt{std::forward<decltype(check_interrupt)>(check_interrupt)} {};
 
   // FIELDS --------------------------------------------------------------------------------------
  private:
@@ -88,7 +88,7 @@ class StratifiedSwarm {
   /// Number of rows in the grid in a distance of 1 `ysize`.
   const std::ptrdiff_t strata;
   /// Callback used to check for interrupts during processing
-  const std::function<void()>& check_interrupt;
+  const std::function<void()> check_interrupt;
 
   // Outputs
   /// Total number of dots

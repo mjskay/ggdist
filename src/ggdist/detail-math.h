@@ -3,8 +3,12 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <type_traits>
 
 namespace ggdist::detail {
+
+template <typename T>
+concept Arithmetic = std::is_arithmetic_v<T>;
 
 /// Constant for positive infinity
 constexpr inline auto INF = std::numeric_limits<double>::infinity();
@@ -18,29 +22,14 @@ constexpr auto sq(const T x) noexcept(noexcept(x * x)) -> T {
   return x * x;
 }
 
-/// `std::is_constant_evaluated()` from C++20 for C++17
-/// Needed to implement constexpr `abs_()` prior to C++20 without making runtime `abs_()` slow.
-constexpr auto is_constant_evaluated() noexcept -> bool {
-#if defined(__cpp_lib_is_constant_evaluated) && __cpp_lib_is_constant_evaluated >= 201811L
-  return std::is_constant_evaluated();
-#elif defined(__has_builtin)
- #if __has_builtin(__builtin_is_constant_evaluated)
-  return __builtin_is_constant_evaluated();
- #else
-  return false;
- #endif
-#else
-  return false;
-#endif
-}
-
 /// generic absolute value
-template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, bool> = true>
+template<Arithmetic T>
 constexpr auto abs(T x) -> T {
-  // std::abs() can compile down to a single branchless instruction, so it's worth the backport
-  // of is_constant_evaluated() to get it working in C++17. Can lead to a large speedup on big
-  // dotplots due to use of abs_() in EpsEquivalent<double>.
-  if (is_constant_evaluated()) {
+  // std::abs() can compile down to a single branchless instruction, so we only want to use the
+  // slower implementation when it is evaluated at compile time (since std::abs() isn't constexpr
+  // until c++23). Can lead to a large speedup on big dotplots due to use of abs() in
+  // EpsEquivalent<double>.
+  if (std::is_constant_evaluated()) {
     if (x < T{0}) x *= T{-1};
     return x;
   } else {
@@ -49,7 +38,7 @@ constexpr auto abs(T x) -> T {
 }
 
 /// generic square root
-template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, bool> = true>
+template<Arithmetic T>
 constexpr auto sqrt(const T x) -> T {
   return std::sqrt(x);
 }

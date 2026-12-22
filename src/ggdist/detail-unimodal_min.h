@@ -5,6 +5,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <iterator>
 #include <utility>
 
 namespace ggdist::detail {
@@ -22,8 +23,9 @@ namespace ggdist::detail {
 /// @returns `{m, it}` a pair containing:
 ///  - `m = f(*it)`: The minimum value of `f`
 ///  - `it`: An iterator pointing to the location of the minimum value of `f` in the interval
-template<typename It, typename F>
-inline auto unimodal_min(It lo, It hi, const F f) -> std::pair<decltype(f(*lo)), It> {
+template<std::random_access_iterator It>
+inline auto unimodal_min(It lo, It hi, std::invocable<decltype(*lo)> auto&& f)
+  -> std::pair<decltype(f(*lo)), It> {
   assert(hi > lo);
   if (*lo == *(hi - 1_z)) return {f(*(hi - 1_z)), hi - 1_z};  // f is constant or n = 1
 

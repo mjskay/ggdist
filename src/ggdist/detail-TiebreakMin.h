@@ -3,6 +3,7 @@
 #include "detail-math.h"
 
 #include <cmath>
+#include <compare>
 
 namespace ggdist::detail {
 
@@ -25,14 +26,11 @@ class TiebreakMin {
   /// sequence of tiebreak directions.
   template<typename T>
   auto operator()(const T& x, const T& y) -> const T& {
-    if (x < y) {
-      return x;
-    } else if (y < x) {
-      return y;
-    } else {
-      tiebreak = std::fmod(tiebreak + PHI, 1.0);
-      return tiebreak < 0.5 ? x : y;
-    }
+    const auto x_vs_y = x <=> y;
+    if (x_vs_y == std::partial_ordering::less) return x;
+    if (x_vs_y == std::partial_ordering::greater) return y;
+    tiebreak = std::fmod(tiebreak + PHI, 1.0);
+    return tiebreak < 0.5 ? x : y;
   }
 };
 

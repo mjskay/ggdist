@@ -1,5 +1,9 @@
 #pragma once
 
+#include "detail-math.h"
+
+#include <compare>
+
 namespace ggdist::detail {
 
 /// One side of a dotplot.
@@ -20,8 +24,8 @@ struct Side {
   ///          -1 | BTM                          |
   /// sign() and from_signed() are purposely not inverses: from_signed() converts "both" to
   /// "top" because Side only ever represents a single side.
-  template<typename T>
-  static constexpr auto from_signed(const T sign) noexcept(noexcept(sign <= T{-1})) -> Side {
+  template<Arithmetic T>
+  static constexpr auto from_signed(const T sign) noexcept -> Side {
     return {sign <= T{-1}};
   }
 
@@ -43,11 +47,11 @@ struct Side {
   };
 
   /// Comparison of sides.
-  /// Side is weakly ordered (`x < y` is always `false`) so that Sides do not affect comparisons
+  /// Side is weakly ordered: both Sides are equivalent so that Sides do not affect comparisons
   /// (e.g. in tuples), which ensures that when placing dots on both sides, two dots with the same
   /// placement `y` height on opposite sides are considered to have equivalent height.
-  friend constexpr auto operator<(const Side x, const Side y) noexcept -> bool {
-    return false;
+  friend constexpr auto operator<=>(const Side x, const Side y) noexcept -> std::weak_ordering {
+    return std::weak_ordering::equivalent;
   };
 };
 constexpr inline auto TOP = Side{false};

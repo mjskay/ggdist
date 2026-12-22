@@ -9,6 +9,7 @@
 #include "detail-unimodal_min.h"
 
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 #include <functional>
 #include <queue>
@@ -106,7 +107,7 @@ class CompactSwarm {
     const double ysize,
     const int signed_side,
     const double group_penalty,
-    const std::function<void()>& check_interrupt = []() {}
+    std::invocable auto&& check_interrupt = []() {}
   )
     : xs_list{xs_list},
       xsize{xsize},
@@ -114,7 +115,7 @@ class CompactSwarm {
       both{signed_side == 0},
       side{Side::from_signed(signed_side)},
       group_penalty{group_penalty},
-      check_interrupt{check_interrupt}
+      check_interrupt{std::forward<decltype(check_interrupt)>(check_interrupt)}
   {
     groups.reserve(xs_list.size());
     for (const auto& xs : xs_list) {
@@ -154,7 +155,7 @@ class CompactSwarm {
   ///   if some dots from group `i - 1` will overlap the area directly above it.
   const EpsDouble group_penalty;
   /// Callback used to check for interrupts during processing
-  const std::function<void()>& check_interrupt;
+  const std::function<void()> check_interrupt;
 
   // Outputs
   /// Total number of dots.

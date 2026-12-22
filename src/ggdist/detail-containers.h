@@ -1,7 +1,7 @@
 #pragma once
 
 #include <algorithm>
-#include <cstddef>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -9,8 +9,7 @@ namespace ggdist::detail {
 
 /// Type for signed size of a container
 template<typename C>
-using container_ssize_t =
-  std::common_type_t<std::ptrdiff_t, std::make_signed_t<decltype(std::declval<C>().size())>>;
+using container_ssize_t = decltype(std::ssize(std::declval<C>()));
 
 /// Signed sum of sizes of a container of containers
 template<typename Cs>
@@ -30,8 +29,9 @@ constexpr auto sum_sizes(const Cs& containers) -> container_ssize_t<typename Cs:
 /// @returns `{lo, hi}` Bounds of the right-open interval `[lo, hi)` containing the concatenation of
 /// `[x_0, x_n)` and `[y_0, y_n)`.
 /// @complexity `O(min(x_n - x_0, y_n - y_0))`
-template<typename It>
-constexpr auto remove_gap(const It x_0, const It x_n, const It y_0, const It y_n) -> std::pair<It, It> {
+template<std::random_access_iterator It>
+constexpr auto remove_gap(const It x_0, const It x_n, const It y_0, const It y_n)
+  -> std::pair<It, It> {
   if (x_n == y_0) return {x_0, y_n};
   const auto n_x = x_n - x_0;
   if (n_x == 0) return {y_0, y_n};
@@ -51,7 +51,7 @@ constexpr auto remove_gap(const It x_0, const It x_n, const It y_0, const It y_n
 /// with `[hi, source.end())` removed (since this is efficient on vectors of trivially destructable
 /// objects) and the source container is swapped with a new container that has `[hi, source.end())`
 /// copied into it.
-template<typename C, typename It>
+template<typename C, std::random_access_iterator It>
 auto split_before(C& source, const It hi) -> C {
   if (hi == source.begin()) return {};
   auto dest = C{std::make_move_iterator(hi), std::make_move_iterator(source.end())};
@@ -61,7 +61,7 @@ auto split_before(C& source, const It hi) -> C {
 }
 
 /// Lightweight representation of a slice `[lo, hi)` on a container.
-template<typename It>
+template<std::forward_iterator It>
 struct Slice {
   It lo;
   It hi;
@@ -92,32 +92,26 @@ constexpr auto operator!(const Direction direction) -> Direction {
 };
 
 /// Is `It` a reverse iterator?
-template<typename It, typename = std::void_t<>>
+template<typename It>
 struct is_reverse_iterator : std::false_type {};
+template<std::bidirectional_iterator It>
+struct is_reverse_iterator<std::reverse_iterator<It>> : std::true_type {};
 template<typename It>
-struct is_reverse_iterator<It, std::void_t<decltype(std::declval<It>().base())>>
-  : std::is_base_of<decltype(std::reverse_iterator(std::declval<It>().base())), It> {};
-template<typename It>
-constexpr inline auto is_reverse_iterator_v = is_reverse_iterator<It>::value;
+concept ReverseIterator = is_reverse_iterator<std::remove_cvref_t<It>>::value;
 
-static_assert(!is_reverse_iterator_v<std::vector<double>::iterator>);
-static_assert(!is_reverse_iterator_v<std::vector<double>::const_iterator>);
-static_assert(is_reverse_iterator_v<std::vector<double>::reverse_iterator>);
-static_assert(is_reverse_iterator_v<std::vector<double>::const_reverse_iterator>);
+static_assert(!ReverseIterator<std::vector<double>::iterator>);
+static_assert(!ReverseIterator<std::vector<double>::const_iterator>);
+static_assert(ReverseIterator<std::vector<double>::reverse_iterator>);
+static_assert(ReverseIterator<std::vector<double>::const_reverse_iterator>);
 
 /// Is `It` a const iterator?
-template<typename It, typename = std::void_t<>>
-struct is_const_iterator : std::false_type {};
 template<typename It>
-struct is_const_iterator<It, std::void_t<typename std::iterator_traits<It>::reference>>
-  : std::is_const<std::remove_reference_t<typename std::iterator_traits<It>::reference>> {};
-template<typename It>
-constexpr inline auto is_const_iterator_v = is_const_iterator<It>::value;
+concept ConstIterator = !std::indirectly_writable<It, std::iter_value_t<It>>;
 
-static_assert(!is_const_iterator_v<std::vector<double>::iterator>);
-static_assert(!is_const_iterator_v<std::vector<double>::reverse_iterator>);
-static_assert(is_const_iterator_v<std::vector<double>::const_iterator>);
-static_assert(is_const_iterator_v<std::vector<double>::const_reverse_iterator>);
+static_assert(!ConstIterator<std::vector<double>::iterator>);
+static_assert(!ConstIterator<std::vector<double>::reverse_iterator>);
+static_assert(ConstIterator<std::vector<double>::const_iterator>);
+static_assert(ConstIterator<std::vector<double>::const_reverse_iterator>);
 
 /// begin iterator for forward or reverse iteration
 /// @tparam reverse iterate in reverse?
@@ -152,7 +146,7 @@ constexpr auto end_(C& container) {
 /// @param it iterator pointing at element to erase
 template<typename C, typename It>
 constexpr auto erase_(C& container, const It it) -> It {
-  if constexpr (is_reverse_iterator_v<It>) {
+  if constexpr (ReverseIterator<It>) {
     return std::reverse_iterator(container.erase(std::next(it).base()));
   } else {
     return container.erase(it);
@@ -185,23 +179,23 @@ constexpr auto min_(const V& a, const V& b) -> const V& {
 template<
   typename C,
   typename It,
-  typename V = typename C::value_type,
-  typename Comp = std::less<std::remove_reference_t<std::remove_cv_t<V>>>
+  typename V = C::value_type,
+  typename Comp = std::less<std::remove_cvref_t<V>>
 >
 inline auto advance_to_at_least(C& container, It it, V&& min_value, Comp&& comp = {}) -> It {
-  if constexpr (is_reverse_iterator_v<It> && is_const_iterator_v<It>) {
+  if constexpr (ReverseIterator<It> && ConstIterator<It>) {
     return std::reverse_iterator(
       std::upper_bound(
         container.cbegin(), it.base(), std::forward<V>(min_value), std::forward<Comp>(comp)
       )
     );
-  } else if constexpr (is_reverse_iterator_v<It>) {
+  } else if constexpr (ReverseIterator<It>) {
     return std::reverse_iterator(
       std::upper_bound(
         container.begin(), it.base(), std::forward<V>(min_value), std::forward<Comp>(comp)
       )
     );
-  } else if constexpr (is_const_iterator_v<It>) {
+  } else if constexpr (ConstIterator<It>) {
     return std::lower_bound(
       it, container.cend(), std::forward<V>(min_value), std::forward<Comp>(comp)
     );

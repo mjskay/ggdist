@@ -35,7 +35,7 @@ Imports:
     distributional (>= 0.3.2),
     numDeriv,
     S7 (>= 1.0.0),
-    Rcpp
+    Rcpp (>= 1.0.11)
 Suggests:
     tidyselect,
     dplyr (>= 1.0.0),

@@ -53,11 +53,8 @@ class Frontier {
     EpsDouble y;
 
     /// Order dots by their x value then by y value.
-    friend constexpr auto operator<(const Dot& d1, const Dot& d2) noexcept -> bool {
-      return std::tie(d1.x, d1.y) < std::tie(d2.x, d2.y);
-    }
-    friend constexpr auto operator>(const Dot& d1, const Dot& d2) noexcept -> bool {
-      return std::tie(d1.x, d1.y) > std::tie(d2.x, d2.y);
+    friend constexpr auto operator<=>(const Dot& d1, const Dot& d2) noexcept {
+      return std::tie(d1.x, d1.y) <=> std::tie(d2.x, d2.y);
     }
   };
 
@@ -82,7 +79,7 @@ class Frontier {
 
   /// Dots in the frontier with no overlapping dots above them.
   using Tops = std::map<EpsDouble, Top>;
-  using TopIt = typename Tops::iterator;
+  using TopIt = Tops::iterator;
 
   // FIELDS -----------------------------------------------------------------------------
  private:
@@ -97,10 +94,8 @@ class Frontier {
   /// @param x normalized x value to search for
   /// @returns iterator to the first dot at or above `x`.
   template<Direction d>
-  auto first_at_or_above(Branch& branch, const EpsDouble x) -> typename Branch::iterator {
-    return std::lower_bound(
-      branch.begin(), branch.end(), Dot{x, {d == REV ? -INF : INF}}, greater_<d, Dot>
-    );
+  auto first_at_or_above(Branch& branch, const EpsDouble x) -> Branch::iterator {
+    return std::ranges::lower_bound(branch, Dot{x, {d == REV ? -INF : INF}}, greater_<d, Dot>);
   }
 
   /// Steal a branch from an existing top to be added to a new top.
@@ -189,6 +184,22 @@ class Frontier {
     top.branch[d].emplace(top.branch[d].begin(), std::forward<Args>(args)...);
   }
 
+  /// Try to add a negative `y` value to the bottom of the frontier under one branch
+  /// @tparam d direction of the top in `atop` to try
+  /// @param atop tops adjacent to `x` (see `adjacent_tops(x)`).
+  /// @param x normalized x position of dot to add to the frontier
+  /// @param y normalized y position of dot to add to the frontier
+  /// @returns One of:
+  ///  - `true` if the dot was added to the end of `atop[d]->branch[!d]` or if it is covered by
+  ///     existing dots in `atop[d]` (so does not need to be added).
+  ///  - `false` if the dot was not added / is not covered by `atop[d]`.
+  template<Direction d>
+  auto try_insert_bottom(const std::array<Top*, 2>& atop, const EpsDouble x, const EpsDouble y) {
+    if (!atop[d]) return false;
+    if (would_be_lowest<!d>(*atop[d], x, y)) emplace_lowest<!d>(*atop[d], Dot{x, y});
+    return true;
+  }
+
   /// Try to add a negative `y` value to the bottom of the frontier
   /// @param atop tops adjacent to `x` (see `adjacent_tops(x)`).
   /// @param x normalized x position of dot to add to the frontier
@@ -204,18 +215,8 @@ class Frontier {
         emplace_lowest<FWD>(*atop[REV], Dot{x, y});
       }
       return true;
-    } else if (atop[REV]) {
-      if (would_be_lowest<FWD>(*atop[REV], x, y)) {
-        emplace_lowest<FWD>(*atop[REV], Dot{x, y});
-      }
-      return true;
-    } else if (atop[FWD]) {
-      if (would_be_lowest<REV>(*atop[FWD], x, y)) {
-        emplace_lowest<REV>(*atop[FWD], Dot{x, y});
-      }
-      return true;
     } else {
-      return false;
+      return try_insert_bottom<REV>(atop, x, y) || try_insert_bottom<FWD>(atop, x, y);
     }
   }
 
