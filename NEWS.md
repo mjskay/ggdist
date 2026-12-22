@@ -34,9 +34,10 @@ Major changes:
     `side = "both"`. The binwidth search algorithm has also been improved. This may cause minor
     changes to existing plots that use automatic binwidths.
   * Dotplot layout algorithms are now exposed via `layout_XXX()` automatic partially-applied
-    functions (actually S7 classes). For example, `geom_dots(layout = "weave")` is now equivalent to
-    `geom_dots(layout = layout_weave())`, similar to other extension points in `{ggdist}`. This
-    allows finer customization of layout algorithms and the creation of custom layout algorithms.
+    functions (actually `{S7}` classes). For example, `geom_dots(layout = "weave")` is now
+    equivalent to `geom_dots(layout = layout_weave())`, similar to other extension points in
+    `{ggdist}`. This allows finer customization of layout algorithms and the creation of custom
+    layout algorithms.
   * Overlap nudging in `"bin"`, `"weave"`, and `"hex"` (when `overlaps = "nudge"`) now uses a
     more efficient (linear in input size) algorithm, leading to substantial speedups for plots with
     a large number of bins. As a side effect, we no longer need `{quadprog}` as a dependency.
@@ -45,8 +46,9 @@ Major changes:
 
 Minor changes:
 
-* `auto_partial()` can now wrap S7 class constructors.
-* Require R >= 4.1 and use the base pipe (`|>`) instead of `{magrittr}` pipe (`%>%`).
+* `auto_partial()` can now wrap `{S7}` class constructors.
+* Require R >= 4.2 (needed for latest `{S7}`) and use the base pipe (`|>`) instead of `{magrittr}`
+  pipe (`%>%`).
 
 Internal changes:
 
