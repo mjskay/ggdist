@@ -27,17 +27,15 @@ jobs:
           - {os: macos-latest,   r: 'release',  vignettes: true}
 
           - {os: windows-latest, r: 'release',  vignettes: true}
-          # Use 4.1 on Windows to check with rtools40's older compiler
-          # Also note the vignettes don't work on R 4.1 due to use of the `_` pipe placeholder
-          - {os: windows-latest, r: '4.1',      vignettes: false}
+          # Use 4.2 on Windows to check with rtools42's older compiler
+          - {os: windows-latest, r: '4.2',      vignettes: true}
 
           - {os: ubuntu-latest,  r: 'devel',    vignettes: true, http-user-agent: 'release'}
           - {os: ubuntu-latest,  r: 'release',  vignettes: true }
           - {os: ubuntu-latest,  r: 'oldrel-1', vignettes: true }
           - {os: ubuntu-latest,  r: 'oldrel-2', vignettes: true }
           - {os: ubuntu-latest,  r: 'oldrel-3', vignettes: true }
-          - {os: ubuntu-latest,  r: 'oldrel-4', vignettes: true }
-          - {os: ubuntu-latest,  r: '4.1',      vignettes: false}
+          - {os: ubuntu-latest,  r: '4.2',      vignettes: true }
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}

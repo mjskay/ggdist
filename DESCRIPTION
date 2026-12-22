@@ -20,7 +20,7 @@ Description: Provides primitives for visualizing distributions using 'ggplot2' t
     and fit curves with multiple uncertainty ribbons.
 SystemRequirements: C++17
 Depends:
-    R (>= 4.1.0)
+    R (>= 4.2.0)
 Imports:
     grid,
     ggplot2 (>= 4.0.0),
@@ -34,7 +34,7 @@ Imports:
     gtable,
     distributional (>= 0.3.2),
     numDeriv,
-    S7,
+    S7 (>= 1.0.0),
     Rcpp
 Suggests:
     tidyselect,
