@@ -60,23 +60,6 @@ auto split_before(C& source, const It hi) -> C {
   return dest;
 }
 
-/// Lightweight representation of a slice `[lo, hi)` on a container.
-template<std::forward_iterator It>
-struct Slice {
-  It lo;
-  It hi;
-
-  constexpr auto begin() const -> It {
-    return lo;
-  }
-  constexpr auto end() const -> It {
-    return hi;
-  }
-  constexpr auto empty() const -> bool {
-    return lo == hi;
-  }
-};
-
 // reversible sequence helpers ------------------------------------------------------
 
 // These helpers allow us to write the core stratified swarm placement methods in a way that

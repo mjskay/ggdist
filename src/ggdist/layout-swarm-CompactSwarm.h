@@ -49,7 +49,7 @@ using namespace detail::literals;
 /// container (in the STL sense) of `double`s and must have a constructor that takes a single
 /// integer and yields a container of that size. Examples include `std::vector<double>` and
 /// `Rcpp::NumericVector`.
-template<typename Doubles>
+template<std::ranges::contiguous_range Doubles> requires std::constructible_from<Doubles, int>
 class CompactSwarm {
   // CONSTANTS -----------------------------------------------------------------------------------
   static constexpr auto TOP = detail::TOP;
@@ -125,7 +125,7 @@ class CompactSwarm {
         // we divide by xsize here so that all the distance calculations for checking
         // overlaps can be done in standardized units of 1 dot diameter, then we
         // multiply final positions by xsize and ysize before final output.
-        group.emplace_back(EpsDouble{x / xsize});
+        group.emplace_back(x / xsize);
       }
     }
   };
@@ -209,7 +209,7 @@ class CompactSwarm {
   auto min_dot_y(const EpsDouble x, const Side s) -> EpsDouble {
     auto y = 0_ed;
 
-    for (const auto& intersection : frontier[s].slices_intersecting(x)) {
+    for (const auto& intersection : frontier[s].subranges_intersecting(x)) {
       for (const auto& existing_dot : intersection) {
         if (existing_dot.y < y - 1_ed) break;  // all further dots in this slice are too low
 
@@ -269,9 +269,9 @@ class CompactSwarm {
 
     if constexpr (guess) {
       const auto [y, xi, s] = min_region_y(xi_1, xi_2);
-      next_unplaced.emplace(Unplaced{xi_1, xi_2, y, penalty});
+      next_unplaced.emplace(xi_1, xi_2, y, penalty);
     } else {
-      next_unplaced.emplace(Unplaced{xi_1, xi_2, 0_ed, penalty});
+      next_unplaced.emplace(xi_1, xi_2, 0_ed, penalty);
     }
   }
 

@@ -33,7 +33,7 @@ using namespace detail::literals;
 /// container (in the STL sense) of `double`s and must have a constructor that takes a single
 /// integer and yields a container of that size. Examples include `std::vector<double>` and
 /// `Rcpp::NumericVector`.
-template<typename Doubles>
+template<std::ranges::contiguous_range Doubles> requires std::constructible_from<Doubles, int>
 class StratifiedSwarm {
   // CONSTANTS -----------------------------------------------------------------------------------
   static constexpr auto INF = detail::INF;
@@ -271,7 +271,7 @@ class StratifiedSwarm {
       // we divide by xsize here so that all the distance calculations for checking
       // overlaps can be done in standardized units of 1 dot diameter, then we
       // multiply final positions by xsize and ysize before final output.
-      for (const auto x : xs) unplaced.emplace_back(EpsDouble{x / xsize});
+      for (const auto x : xs) unplaced.emplace_back(x / xsize);
 
       // place dots in rows, alternating direction (but also ensure every strata-th row alternates)
       while (

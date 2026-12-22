@@ -58,7 +58,7 @@ SEXP nudge_bins_(
   auto groups = std::vector<BinGroup>{};
   groups.reserve(xs.size());
   for (auto i = 0_z; i < xs.size(); ++i) {
-    groups.emplace_back(BinGroup{xs[i], 0.0, weights[i], 1_z});
+    groups.emplace_back(xs[i], 0.0, weights[i], 1_z);
   }
 
   // Iteratively refine the bin groups by merging adjacent overlapping groups. We proceed from the

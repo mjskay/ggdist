@@ -8,6 +8,7 @@
 #include <array>
 #include <iterator>
 #include <map>
+#include <ranges>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -16,8 +17,8 @@ namespace ggdist::detail {
 
 /// A frontier of placed dots on one side of the plot.
 /// Efficiently stores dots along the top edge of a dotplot via `insert()` and supports searching
-/// for dots in the frontier that intersect a new dot via `slices_intersecting()`. Compares values
-/// using episilon equivalence (via EpsEquivalent<double>).
+/// for dots in the frontier that intersect a new dot via `subranges_intersecting()`. Compares
+/// values using epsilon equivalence (via EpsEquivalent<double>).
 ///
 /// The `Frontier` is split into `Top`s and `Branch`es. A `Top` is a single dot that is above all
 /// other dots within 1 binwidth. Each `Top` has a left and right `Branch`, containing all dots
@@ -80,6 +81,9 @@ class Frontier {
   /// Dots in the frontier with no overlapping dots above them.
   using Tops = std::map<EpsDouble, Top>;
   using TopIt = Tops::iterator;
+
+  /// A subrange of Dots used when returning results
+  using DotSubrange = std::ranges::subrange<std::reverse_iterator<Dot*>>;
 
   // FIELDS -----------------------------------------------------------------------------
  private:
@@ -196,7 +200,7 @@ class Frontier {
   template<Direction d>
   auto try_insert_bottom(const std::array<Top*, 2>& atop, const EpsDouble x, const EpsDouble y) {
     if (!atop[d]) return false;
-    if (would_be_lowest<!d>(*atop[d], x, y)) emplace_lowest<!d>(*atop[d], Dot{x, y});
+    if (would_be_lowest<!d>(*atop[d], x, y)) emplace_lowest<!d>(*atop[d], x, y);
     return true;
   }
 
@@ -212,7 +216,7 @@ class Frontier {
     -> bool {
     if (atop[FWD] && atop[REV]) {
       if (would_be_lowest<FWD>(*atop[REV], x, y) && would_be_lowest<REV>(*atop[FWD], x, y)) {
-        emplace_lowest<FWD>(*atop[REV], Dot{x, y});
+        emplace_lowest<FWD>(*atop[REV], x, y);
       }
       return true;
     } else {
@@ -243,29 +247,28 @@ class Frontier {
     };
   }
 
-  /// Get a slice containing a dot
-  /// @param dot a dot
-  /// @returns slice containing `dot`
-  auto as_slice(Dot& dot) -> Slice<std::reverse_iterator<Dot*>> {
+  /// Get a subrange containing a dot
+  /// @param dot a Dot
+  /// @returns subrange containing `dot`
+  auto as_subrange(Dot& dot) -> DotSubrange {
     return {std::reverse_iterator{&dot + 1}, std::reverse_iterator{&dot}};
   }
 
-  /// Get a slice containing the dot at this top
-  /// @param top pointer to a top
-  /// @returns slice containing the top pointed to by `topi`, if there is one.
-  auto as_slice(Top* const top) -> Slice<std::reverse_iterator<Dot*>> {
+  /// Get a subrange containing the dot at this top
+  /// @param top pointer to a Top
+  /// @returns subrange containing the top pointed to by `top`, if there is one (or an empty range).
+  auto as_subrange(Top* const top) -> DotSubrange {
     if (!top) return {};
-    return as_slice(top->dot);
+    return as_subrange(top->dot);
   }
 
-  /// Get a slice of a branch containing dots at or above `x`
-  /// @tparam d direction of the branch
-  /// @param topi iterator to a top
+  /// Get a subrange representing the part of a branch containing dots at or above `x`
+  /// @tparam d Direction of the branch
+  /// @param topi iterator to a Top
   /// @param x normalized x value to slice at or above
-  /// @returns possibly-empty slice starting at the first dot at or above `x` in `branch[d]` of
-  /// the top at `topi`.
+  /// @returns possibly-empty subrange starting at the first dot at or above `x` in `top->branch[d]`
   template<Direction d>
-  auto slice_branch(Top* const top, const EpsDouble x) -> Slice<std::reverse_iterator<Dot*>> {
+  auto branch_subrange(Top* const top, const EpsDouble x) -> DotSubrange {
     if (!top) return {};
     return {
       std::reverse_iterator{&*first_at_or_above<d>(top->branch[d], x)},
@@ -309,27 +312,27 @@ class Frontier {
     }
   }
 
-  /// Find all slices in the frontier containing dots that intersect with `x`
+  /// Find all subranges in the frontier containing dots that intersect with `x`
   /// A dot `d` intersects with `x` if `x - 1 < d.x < x + 1`.
   /// @param x normalized `x` value
-  /// @returns An array of four (possibly empty) slices. All non-empty slices in the array have
-  /// these properties:
-  ///  - All dots in the slice that intersect `x` appear first and are ordered before all dots
+  /// @returns An array of four (possibly empty) subranges. All non-empty subranges in the result
+  /// have these properties:
+  ///  - All dots in a subrange that intersect `x` appear first and are ordered before all dots
   ///    that do not intersect `x`.
-  ///  - The slice is in decreasing order of `y`.
+  ///  - All subranges are in decreasing order of `y`.
   /// This allows for quick exits upon encountering a dot that doesn't intersect `x` or one that
   /// falls too low to produce a higher placement position.
-  auto slices_intersecting(const EpsDouble x) -> std::array<Slice<std::reverse_iterator<Dot*>>, 4> {
+  auto subranges_intersecting(const EpsDouble x) -> std::array<DotSubrange, 4> {
     const auto atop = as_pointers(adjacent_tops(x));
     if (atop[FWD] && atop[FWD]->dot.x == x) {
       // if we landed exactly on the requested x, we don't need to search
-      return {as_slice(atop[FWD]->dot), {}, {}, {}};
+      return {as_subrange(atop[FWD]->dot), {}, {}, {}};
     } else {
       return {
-        as_slice(atop[REV]),
-        as_slice(atop[FWD]),
-        slice_branch<FWD>(atop[REV], x - 1_ed),
-        slice_branch<REV>(atop[FWD], x + 1_ed)
+        as_subrange(atop[REV]),
+        as_subrange(atop[FWD]),
+        branch_subrange<FWD>(atop[REV], x - 1_ed),
+        branch_subrange<REV>(atop[FWD], x + 1_ed)
       };
     }
   }
