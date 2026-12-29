@@ -89,12 +89,13 @@ class CompactSwarm {
     EpsDouble penalty;
 
     /// Order unplaced regions by their `y` value (accounting for group penalties).
-    friend auto operator>(const Unplaced& u1, const Unplaced& u2) noexcept -> bool {
+    friend auto operator<=>(const Unplaced& u1, const Unplaced& u2) noexcept {
       const auto y1 = u1.y + u1.penalty;
       const auto y2 = u2.y + u2.penalty;
-      // NOTE: *u2.xi_1 and *u1.xi_1 are deliberately swapped so that we pick the higher x value
-      // on ties to be consistent with unimodal_min()
-      return std::tie(y1, u1.penalty, *u2.xi_1) > std::tie(y2, u2.penalty, *u1.xi_1);
+      // NOTE: *u2.xi_1 and *u1.xi_1 must be in this order so that when picking regions we break
+      // ties towards regions with lower x values, but within a region ties are broken towards
+      // higher values (by unimodal_min()).
+      return std::tie(y1, u1.penalty, *u1.xi_1) <=> std::tie(y2, u2.penalty, *u2.xi_1);
     }
   };
 
@@ -209,12 +210,12 @@ class CompactSwarm {
   auto min_dot_y(const EpsDouble x, const Side s) -> EpsDouble {
     auto y = 0_ed;
 
-    for (const auto& intersection : frontier[s].subranges_intersecting(x)) {
-      for (const auto& existing_dot : intersection) {
-        if (existing_dot.y < y - 1_ed) break;  // all further dots in this slice are too low
+    for (const auto& potentially_intersecting_dots : frontier[s].dot_ranges_intersecting(x)) {
+      for (const auto& existing_dot : potentially_intersecting_dots) {
+        if (existing_dot.y < y - 1_ed) break;  // all further dots in this range are too low
 
         const auto x_distance = detail::abs(x - existing_dot.x);
-        if (x_distance >= 1_ed) break;  // all further dots in this slice do not intersect x
+        if (x_distance >= 1_ed) break;  // all further dots in this range do not intersect x
 
         const auto new_y = detail::sqrt(1_ed - detail::sq(x_distance)) + existing_dot.y;
         if (new_y > y) y = new_y;

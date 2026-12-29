@@ -17,7 +17,7 @@ namespace ggdist::detail {
 
 /// A frontier of placed dots on one side of the plot.
 /// Efficiently stores dots along the top edge of a dotplot via `insert()` and supports searching
-/// for dots in the frontier that intersect a new dot via `subranges_intersecting()`. Compares
+/// for dots in the frontier that intersect a new dot via `dot_ranges_intersecting()`. Compares
 /// values using epsilon equivalence (via EpsEquivalent<double>).
 ///
 /// The `Frontier` is split into `Top`s and `Branch`es. A `Top` is a single dot that is above all
@@ -82,8 +82,8 @@ class Frontier {
   using Tops = std::map<EpsDouble, Top>;
   using TopIt = Tops::iterator;
 
-  /// A subrange of Dots used when returning results
-  using DotSubrange = std::ranges::subrange<std::reverse_iterator<Dot*>>;
+  /// A range of Dots in the frontier, used when returning results
+  using DotRange = std::ranges::subrange<std::reverse_iterator<Dot*>>;
 
   // FIELDS -----------------------------------------------------------------------------
  private:
@@ -247,28 +247,28 @@ class Frontier {
     };
   }
 
-  /// Get a subrange containing a dot
+  /// Get a std::ranges::range containing a dot
   /// @param dot a Dot
-  /// @returns subrange containing `dot`
-  auto as_subrange(Dot& dot) -> DotSubrange {
+  /// @returns range containing `dot`
+  auto as_range(Dot& dot) -> DotRange {
     return {std::reverse_iterator{&dot + 1}, std::reverse_iterator{&dot}};
   }
 
-  /// Get a subrange containing the dot at this top
+  /// Get a std::ranges::range containing the dot at this top
   /// @param top pointer to a Top
-  /// @returns subrange containing the top pointed to by `top`, if there is one (or an empty range).
-  auto as_subrange(Top* const top) -> DotSubrange {
+  /// @returns range containing the top pointed to by `top`, if there is one (or an empty range).
+  auto as_range(Top* const top) -> DotRange {
     if (!top) return {};
-    return as_subrange(top->dot);
+    return as_range(top->dot);
   }
 
-  /// Get a subrange representing the part of a branch containing dots at or above `x`
+  /// Get a std::ranges::range representing all dots in a branch at or above `x` (in `y` order)
   /// @tparam d Direction of the branch
   /// @param topi iterator to a Top
-  /// @param x normalized x value to slice at or above
-  /// @returns possibly-empty subrange starting at the first dot at or above `x` in `top->branch[d]`
+  /// @param x normalized x value to search for
+  /// @returns possibly-empty range starting at the first dot at or above `x` in `top->branch[d]`
   template<Direction d>
-  auto branch_subrange(Top* const top, const EpsDouble x) -> DotSubrange {
+  auto branch_dots_at_or_above(Top* const top, const EpsDouble x) -> DotRange {
     if (!top) return {};
     return {
       std::reverse_iterator{&*first_at_or_above<d>(top->branch[d], x)},
@@ -312,27 +312,27 @@ class Frontier {
     }
   }
 
-  /// Find all subranges in the frontier containing dots that intersect with `x`
+  /// Find all ranges in the frontier containing dots that intersect with `x`
   /// A dot `d` intersects with `x` if `x - 1 < d.x < x + 1`.
   /// @param x normalized `x` value
-  /// @returns An array of four (possibly empty) subranges. All non-empty subranges in the result
+  /// @returns An array of four (possibly empty) ranges. All non-empty ranges in the result
   /// have these properties:
-  ///  - All dots in a subrange that intersect `x` appear first and are ordered before all dots
-  ///    that do not intersect `x`.
-  ///  - All subranges are in decreasing order of `y`.
+  ///  - Within a range, all dots in a range that intersect `x` appear first and are ordered before
+  ///    all dots that do not intersect `x`.
+  ///  - All dots in a range are in decreasing order of `y`.
   /// This allows for quick exits upon encountering a dot that doesn't intersect `x` or one that
   /// falls too low to produce a higher placement position.
-  auto subranges_intersecting(const EpsDouble x) -> std::array<DotSubrange, 4> {
+  auto dot_ranges_intersecting(const EpsDouble x) -> std::array<DotRange, 4> {
     const auto atop = as_pointers(adjacent_tops(x));
     if (atop[FWD] && atop[FWD]->dot.x == x) {
       // if we landed exactly on the requested x, we don't need to search
-      return {as_subrange(atop[FWD]->dot), {}, {}, {}};
+      return {as_range(atop[FWD]->dot), {}, {}, {}};
     } else {
       return {
-        as_subrange(atop[REV]),
-        as_subrange(atop[FWD]),
-        branch_subrange<FWD>(atop[REV], x - 1_ed),
-        branch_subrange<REV>(atop[FWD], x + 1_ed)
+        as_range(atop[REV]),
+        as_range(atop[FWD]),
+        branch_dots_at_or_above<FWD>(atop[REV], x - 1_ed),
+        branch_dots_at_or_above<REV>(atop[FWD], x + 1_ed)
       };
     }
   }

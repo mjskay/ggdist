@@ -83,7 +83,6 @@ test_that("binning works on symmetric distributions", {
 
 test_that("bin sweeping fixes edge effects", {
   x = sort(round(-qexp(ppoints(20), 1/4)))
-  automatic_bin(x, 2)
 
   expect_equal(
     automatic_bin(x, 2),
