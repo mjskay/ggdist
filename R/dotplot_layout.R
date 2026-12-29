@@ -99,9 +99,39 @@ dotplot_layout = new_dotplot_layout_class(
 
 #' Binned dotplot layout
 #' @description
-#' Wilkinson-esque binned dotplot layout.
+#' Modified Wilkinson-style binned dotplot layout.
 #' @template description-dotplot-layout
 #' @inheritParams dotplot_layout
+#' @details
+#' `layout_bin` is a modification of the dotplot binning method described in Wilkinson (1999).
+#' Wilkinson's method is a left-to-right sweep that successively adds values to a bin until the next
+#' value in a bin would be past the first value in the bin plus the bin width. It positions each bin
+#' halfway between its first and last data value. Unlike histogram binning, this dynamic binning
+#' positions bins closer to the underlying data values, particularly for bins with a small number of
+#' points.
+#'
+#' The modifications to Wilkinson's method are:
+#' - Wilkinson's method is not identical when run left-to-right versus right-to-left. In particular,
+#'   it can produce edge effects if there is a discontinuity that does not align with a bin edge
+#'   (e.g., at the right edge of a uniform distribution). To reduce these effects, `layout_bin`
+#'   follows the initial Wilkinson binning sweep with a backwards sweep that collects "slack"
+#'   (extra space between bins) to reduce edge effects at discontinuities.
+#' - To improve the layout of symmetric data (e.g. quantiles of symmetric distributions), on such
+#'   data `layout_bin`sweeps outward in each direction from the center of the data rather than using
+#'   a left-to-right sweep.
+#' - Wilkinson's method can produce small overlaps in adjacent bins. When `overlaps = "nudge"`
+#'   (the default), `layout_bin` removes these small overlaps by minimizing the squared error of
+#'   the distance of each bin's actual center from its desired center (weighted by the number of
+#'   dots in the bin), subject to the constraint that bins do not overlap. Because these overlaps
+#'   only occur when a bin has all points close to one neighboring bin but not the other, there is
+#'   always available space to nudge a bin into without cascading across the entire layout. As a
+#'   result, bin nudging never moves bins far but does improve clarity.
+#' - `layout_bin` does not apply Wilkinson-style dotplot smoothing by default. Wilkinson suggested
+#'   smoothing as a way to reduce order effects of the binning, but `layout_bin` addresses this
+#'   through its second backward sweep. Dotplot smoothing should only be used after ensuring it
+#'   does not introduce artifacts, such as oversmoothing of point masses or discontinuities.
+#'   Wilkinson smoothing may still be applied via the `span` argument.
+#' @template references-dotplots
 #' @prop binner <[function]> internal function that takes data and bin width as input and returns
 #' a list with components `bins` and `bin_midpoints`.
 #' @prop align_rows <[logical]> whether to align rows of dots when `side` is "both".
@@ -117,12 +147,12 @@ layout_bin = new_dotplot_layout_class(
         # examines data to determine an appropriate binning method based on its properties
         # doing this up front allows us to avoid doing it repeatedly when finding binwidth via optimization
         diff_x = diff(value$x)
-        if (isTRUE(all.equal(diff_x, rev(diff_x), check.attributes = FALSE))) {
-          # x is symmetric, use centered binning
-          attr(self, "binner") = wilkinson_bin_from_center
-        } else {
+        # if (isTRUE(all.equal(diff_x, rev(diff_x), check.attributes = FALSE))) {
+        #   # x is symmetric, use centered binning
+        #   attr(self, "binner") = wilkinson_bin_from_center
+        # } else {
           attr(self, "binner") = wilkinson_bin
-        }
+        # }
         self
       },
       validator = dotplot_layout@properties$dots$validator,

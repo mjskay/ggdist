@@ -459,7 +459,7 @@ method(place_dots, layout_swarm | layout_strata | layout_oldswarm) = function(la
 
 # modified wilkinson methods ----------------------------------------------
 
-#' a variant of the basic wilkinson binned layout method, a single left-to-right sweep
+#' Basic unsmoothed Wilkinson dotplot binning: a single left-to-right sweep
 #' @param x sorted numeric vector
 #' @param binwidth bin width
 #' @noRd
@@ -481,15 +481,18 @@ wilkinson_bin_to_right = function(x, binwidth) {
   locate_bins(bin_runs, x)
 }
 
-#' do a backwards sweep after a left-to-right wilkinson binning, trying to
-#' eliminate extra space at the end of the binning by eating up slack between
-#' bins
+#' Reduce edge effects of Wilkinson-style binning
+#' A modification to Wilkinson's binning: A backwards sweep after a basic left-to-right Wilkinson
+#' binning that tries to eliminate edge effects in the binning by eating up slack between bins.
+#' Wilkinson applied smoothing to reduce edge effects, but Wilkinson smoothing introduces additional
+#' assumptions that can create incorrect displays (e.g. in cases of constant spikes). This is an
+#' alternative approach to addressing edge effects that does not require us to use smoothing.
 #' @param x sorted numeric vector
 #' @param b a binning returned by wilkinson_bin_to_right
 #' @param binwidth bin width
 #' @param first_slack max amount of slack on the first bin
 #' @noRd
-wilkinson_sweep_back = function(x, b, binwidth, first_slack = Inf) {
+wilkinson_sweep_back_old = function(x, b, binwidth, first_slack = Inf) {
   n_bin = length(b$bin_left)
   if (n_bin < 2) return(b)
 
@@ -532,8 +535,18 @@ wilkinson_sweep_back = function(x, b, binwidth, first_slack = Inf) {
   locate_bins(bin_runs, x)
 }
 
-#' a rightward or leftward wilkinson binning followed by a backwards sweep to
-#' reduce edge effects by taking up slack in the binning (spaces between bins)
+wilkinson_sweep_back = function(x, b, binwidth, first_slack = Inf) {
+  bins = wilkinson_sweep_back_(x, b$bins, b$bin_left, b$bin_right, binwidth, first_slack)
+  # re-number bins to be consecutive in case some bins got removed completely
+  bin_runs = rle_bins(bins)
+  bin_runs = renumber_bins(bin_runs)
+  locate_bins(bin_runs, x)
+}
+
+
+#' Modified Wilkinson-style binning: A rightward or leftward Wilkinson binning followed by a
+#' backwards sweep (different from Wilkinson) to reduce edge/order effects by taking up slack in the
+#' binning (spaces between bins).
 #' @param x numeric vector
 #' @param binwidth bin width
 #' @param span adjacent bin smoothing window as a fraction of `binwidth`
@@ -565,10 +578,10 @@ wilkinson_bin = function(x, binwidth, span = 0, right = TRUE, first_slack = Inf)
   wilkinson_smooth(x, b, binwidth, span = span)
 }
 
-#' A modified wilkinson-style binned layout that expands outward from the center of
-#' the data. Works best on symmetric data.
-#'  x must be sorted
-#' @param x numeric vector
+#' Modified center-out Wilkinson-style binning
+#' Combines two modified Wilkinson-style binnings conducted outward from the center of the data.
+#' Intended for use on symmetric data.
+#' @param x sorted numeric vector
 #' @param binwidth bin width
 #' @param span adjacent bin smoothing window as a fraction of `binwidth`
 #' @noRd

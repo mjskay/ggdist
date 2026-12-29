@@ -5,6 +5,10 @@ wilkinson_bin_to_right_ <- function(x, width) {
     .Call(`_ggdist_wilkinson_bin_to_right_`, x, width)
 }
 
+wilkinson_sweep_back_ <- function(x, old_bins, old_bin_left, bin_right, binwidth, first_slack) {
+    .Call(`_ggdist_wilkinson_sweep_back_`, x, old_bins, old_bin_left, bin_right, binwidth, first_slack)
+}
+
 nudge_bins_ <- function(xs, width, weights) {
     .Call(`_ggdist_nudge_bins_`, xs, width, weights)
 }

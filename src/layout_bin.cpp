@@ -3,28 +3,92 @@
 
 #include <Rcpp.h>
 
+#include <algorithm>
+#include <ranges>
+
 using namespace ggdist::detail::literals;
+using EpsDouble = ggdist::detail::EpsDouble;
 
 // wilkinson-esque methods ------------------------------------------------------------
 
 // [[Rcpp::export(rng = false)]]
 Rcpp::IntegerVector wilkinson_bin_to_right_(const Rcpp::NumericVector& x, const double width) {
   const auto n = x.size();
-  const auto eps = ggdist::detail::relative_eps(width);
+  // const auto eps = ggdist::detail::relative_eps(width);
 
   auto bins = Rcpp::IntegerVector(n);
   auto current_bin = 1_z;
-  auto first_x = x[0];
+  auto next_bin_start = EpsDouble{x[0] + width};
 
   bins[0] = 1_z;
   for (auto i = 1_z; i < n; ++i) {
     // This is equivalent to x[i] - first_x >= width but it accounts for machine precision.
     // If we instead used `>=` directly some things that should be symmetric will not be.
-    if (x[i] - first_x >= width - eps) {
+    if (EpsDouble{x[i]} >= next_bin_start) {
       ++current_bin;
-      first_x = x[i];
+      next_bin_start = EpsDouble{x[i] + width};
     }
     bins[i] = current_bin;
+  }
+
+  return bins;
+}
+
+// [[Rcpp::export(rng = false)]]
+Rcpp::IntegerVector wilkinson_sweep_back_(
+  const Rcpp::NumericVector& x,
+  const Rcpp::IntegerVector& old_bins,
+  const Rcpp::NumericVector& old_bin_left,
+  const Rcpp::NumericVector& bin_right,
+  const double binwidth,
+  const double first_slack
+) {
+  const auto n_bin = old_bin_left.size();
+  if (n_bin < 2_z) return old_bins;
+
+  // we subtract epsilon from width because we don't want to move a bin back so far it drops all
+  // values it had, so our max movement width is binwidth - 1 epsilon
+  const auto width = EpsDouble{binwidth} - EpsDouble{binwidth}.eps();
+  auto bin_left = std::vector<EpsDouble>(old_bin_left.cbegin(), old_bin_left.cend());
+
+  // determine slack: the distance each bin could be moved left
+  auto slack = std::vector<EpsDouble>(n_bin);
+  // first bin should not be moved so far that it is removed altogether
+  slack[0] = std::min(EpsDouble{first_slack}, width);
+  // slack on all other bins is the distance between bins
+  for (auto bini = 1_z; bini < n_bin; bini++) {
+    const auto min_bin_left = bin_left[bini - 1] + width;
+    slack[bini] = bin_left[bini] - min_bin_left;
+  }
+
+  // amount we want to move left is the extra space at the end of the last bin
+  auto move_left = bin_left.end()[-1] + width - bin_right.end()[-1];
+  if (move_left <= 0_ed) return old_bins;
+
+  // determine total slack: the max distance we could move left
+  auto total_slack = 0_ed;
+  for (const auto s : slack | std::views::drop(1)) total_slack += s;
+  // slack on first bin is half the remaining slack; this makes it so that in the worst case we are
+  // compromising between first and last bins having an edge flush to the first / last data value
+  slack[0] = std::min(slack[0], std::max((move_left - total_slack) / 2_ed, 0_ed));
+  total_slack += slack[0];
+
+  // move bins left, using up slack until we have achieved our desired total move_left amount
+  move_left = std::min(move_left, total_slack);
+  auto bini = n_bin - 1_z;
+  for (; bini >= 0_z && move_left >= 0_ed; --bini) {
+    bin_left[bini] -= move_left;
+    move_left -= slack[bini];
+  }
+
+  // re-assign bin numbers to data values in the region we just changed
+  const auto n = x.size();
+  bini = 0;  // std::max(bini - 2_z, 0_z);
+  // xi = std::ranges::lower_bound(bins, bini + 1) - bins.begin()
+  auto bins = Rcpp::clone(old_bins);
+  for (auto xi = 0_z; xi < n; ++xi) {
+    while (bini < n_bin - 1_z && bin_left[bini + 1] <= EpsDouble{x[xi]}) ++bini;
+    bins[xi] = bini + 1;
   }
 
   return bins;

@@ -21,6 +21,21 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// wilkinson_sweep_back_
+Rcpp::IntegerVector wilkinson_sweep_back_(const Rcpp::NumericVector& x, const Rcpp::IntegerVector& old_bins, const Rcpp::NumericVector& old_bin_left, const Rcpp::NumericVector& bin_right, const double binwidth, const double first_slack);
+RcppExport SEXP _ggdist_wilkinson_sweep_back_(SEXP xSEXP, SEXP old_binsSEXP, SEXP old_bin_leftSEXP, SEXP bin_rightSEXP, SEXP binwidthSEXP, SEXP first_slackSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type old_bins(old_binsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type old_bin_left(old_bin_leftSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type bin_right(bin_rightSEXP);
+    Rcpp::traits::input_parameter< const double >::type binwidth(binwidthSEXP);
+    Rcpp::traits::input_parameter< const double >::type first_slack(first_slackSEXP);
+    rcpp_result_gen = Rcpp::wrap(wilkinson_sweep_back_(x, old_bins, old_bin_left, bin_right, binwidth, first_slack));
+    return rcpp_result_gen;
+END_RCPP
+}
 // nudge_bins_
 SEXP nudge_bins_(const Rcpp::NumericVector xs, const double width, const Rcpp::NumericVector weights);
 RcppExport SEXP _ggdist_nudge_bins_(SEXP xsSEXP, SEXP widthSEXP, SEXP weightsSEXP) {
@@ -76,6 +91,7 @@ END_RCPP
 
 static const R_CallMethodDef CallEntries[] = {
     {"_ggdist_wilkinson_bin_to_right_", (DL_FUNC) &_ggdist_wilkinson_bin_to_right_, 2},
+    {"_ggdist_wilkinson_sweep_back_", (DL_FUNC) &_ggdist_wilkinson_sweep_back_, 6},
     {"_ggdist_nudge_bins_", (DL_FUNC) &_ggdist_nudge_bins_, 3},
     {"_ggdist_compact_swarm_", (DL_FUNC) &_ggdist_compact_swarm_, 5},
     {"_ggdist_stratified_swarm_", (DL_FUNC) &_ggdist_stratified_swarm_, 5},

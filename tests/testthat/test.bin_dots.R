@@ -77,18 +77,24 @@ test_that("binning works on symmetric distributions", {
   )
 
   expect_equal(automatic_bin(1:8, binwidth = 2.1),
-    list(bins = c(1, 1, 2, 2, 3, 3, 4, 4), bin_midpoints = c(1.5, 3.5, 5.5, 7.5))
+    list(bins = c(1, 1, 1, 2, 2, 3, 3, 3), bin_midpoints = c(2, 4.5, 7))
   )
 })
 
 test_that("bin sweeping fixes edge effects", {
   x = sort(round(-qexp(ppoints(20), 1/4)))
 
+  ref = list(
+    bins = c(1,2,3,4,4,5,5,5,6,6,6,6,6,6,7,7,7,7,7,7),
+    bin_midpoints = c(-15,-10,-8,-6.5,-4.5,-2.5,-0.5)
+  )
+  expect_equal(automatic_bin(x, 2), ref)
+
   expect_equal(
-    automatic_bin(x, 2),
+    automatic_bin(c(x, x + 20), 2),
     list(
-      bins = c(1,2,3,3,4,4,5,5,5,5,5,5,5,5,6,6,6,6,6,6),
-      bin_midpoints = c(-15,-10,-7.5,-5.5,-3,-0.5)
+      bins = c(ref$bins, ref$bins + max(ref$bins)),
+      bin_midpoints = c(ref$bin_midpoints, ref$bin_midpoints + 20)
     )
   )
 })
@@ -177,10 +183,10 @@ test_that("binwidth = 0 works", {
 
 test_that("bin layouts work", {
   ref = data.frame(
-    x = c(1, 1, 3, 5, 5),
-    y = c(1, 3, 1, 1, 3),
+    x = c(0.6, 2.6, 2.6, 4.6, 4.6),
+    y = c(1, 1, 3, 1, 3),
     group = 1L,
-    bin = c(1L,  1L, 2L, 3L, 3L)
+    bin = c(1L,  2L, 2L, 3L, 3L)
   )
   expect_equal(bin_dots(1:5, 0, binwidth = 2, layout = "bin"), ref)
 

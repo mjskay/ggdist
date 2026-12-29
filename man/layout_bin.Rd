@@ -79,7 +79,7 @@ increase the spacing between bars.
 <\link{dotplot_layout}> object of class \code{layout_bin}.
 }
 \description{
-Wilkinson-esque binned dotplot layout.
+Modified Wilkinson-style binned dotplot layout.
 
 Dotplot layouts can be passed to the \code{layout} argument of \code{\link[=bin_dots]{bin_dots()}},
 \code{\link[=find_dotplot_binwidth]{find_dotplot_binwidth()}}, and dots stats and geoms like \code{\link[=geom_dots]{geom_dots()}}. All dotplot layout
@@ -87,6 +87,40 @@ algorithms are \pkg{S7} classes that are also functions that support
 \link[=auto_partial]{automatic partial function application}. They can be constructed without passing
 their first argument, \code{dots}, which is filled in later by dotplot layout functions like
 \code{\link[=bin_dots]{bin_dots()}} and \code{\link[=find_dotplot_binwidth]{find_dotplot_binwidth()}}.
+}
+\details{
+\code{layout_bin} is a modification of the dotplot binning method described in Wilkinson (1999).
+Wilkinson's method is a left-to-right sweep that creates bins by successively adding values until
+the next value in a bin would be past the first value in the bin plus the bin width, then
+positions each bin halfway between its first and last data value. Unlike histogram binning, this
+dynamic binning positions bins closer to the underlying data values.
+
+The modifications to Wilkinson's method are:
+\itemize{
+\item Wilkinson's method is not identical when run left-to-right versus right-to-left. In particular,
+it can produce edge effects if there is a discontinuity that does not align with a bin edge
+(e.g., at the right edge of a uniform distribution). To reduce these effects, \code{layout_bin}
+follows the initial Wilkinson binning with a second right-to-left sweep that collects "slack"
+(extra space between bins) to reduce edge effects at discontinuities.
+\item To improve the layout of symmetric data (especially quantiles), on symmetric data \code{layout_bin}
+sweeps outward in each direction from the center of the data rather than using a left-to-right
+sweep.
+\item Wilkinson's method can produce small overlaps in adjacent bins. When \code{overlaps = "nudge"}
+(the default), \code{layout_bin} removes these small overlaps by minimizing the squared error of
+the distance of each bin's actual center from its desired center (weighted by the number of
+dots in the bin), subject to the constraint that bins do not overlap. Because these overlaps
+only occur when a bin only has points close to one neighbor but not the other, this nudging
+never moves bins far but improves clarity.
+\item \code{layout_bin} does not apply Wilkinson-style dotplot smoothing by default. Wilkinson suggested
+smoothing as a way to reduce order effects of the binning, but \code{layout_bin} addresses this
+through its second backward sweep. Dotplot smoothing should only be used after ensuring it
+does not introduce artifacts, such as oversmoothing of point masses or discontinuities.
+Wilkinson smoothing may still be applied via the \code{span} argument.
+}
+}
+\references{
+Wilkinson, L. (1999). Dot plots. \emph{The American Statistician}, 53(3), 276--281.
+\doi{10.1080/00031305.1999.10474474}
 }
 \seealso{
 Other dotplot layouts:

@@ -36,6 +36,10 @@ struct EpsEquivalent {
     return static_cast<U>(value);
   }
 
+  constexpr auto eps() const -> EpsEquivalent {
+    return {relative_eps(std::max(abs(value), static_cast<T>(1)))};
+  }
+
   constexpr friend auto operator==(const EpsEquivalent x, const EpsEquivalent y) -> bool {
     return abs(x.value - y.value) < comparative_eps(x.value, y.value);
   }
