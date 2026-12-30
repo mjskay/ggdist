@@ -18,6 +18,9 @@ Major changes:
     between `0` and `1`, where high cohesion (`1`) means dots in the same group are stacked together
     even if this creates gaps in the layout, and lower cohesion (closer to `0`) trades off this
     guarantee in exchange for tighter layouts.
+  * The secondary sweep in the `"bin"` layout has been improved. It now reduces edge effects from
+    discontinuities in the interior of the sample (not just at the lower and upper limit) and
+    produces better output at the edges of uniform distributions.
   * The new `span` parameter controls smoothing/spacing in various dotplot layouts. In bin-based
     layouts (`"bin"`, `"weave"`, `"hex"`), it implements moving-average dotplot smoothing as
     described in Wilkinson (1999) by exchanging dots between adjacent bins that are within
