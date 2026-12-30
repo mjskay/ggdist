@@ -116,16 +116,16 @@ dotplot_layout = new_dotplot_layout_class(
 #'   (e.g., at the right edge of a uniform distribution). To reduce these effects, `layout_bin`
 #'   follows the initial Wilkinson binning sweep with a backwards sweep that collects "slack"
 #'   (extra space between bins) to reduce edge effects at discontinuities.
-#' - To improve the layout of symmetric data (e.g. quantiles of symmetric distributions), on such
-#'   data `layout_bin`sweeps outward in each direction from the center of the data rather than using
-#'   a left-to-right sweep.
+#' - To improve the layout of symmetric data (e.g. quantiles of symmetric distributions), on
+#'   symmetric data with a central peak `layout_bin`sweeps outward in each direction from the center
+#'   of the data rather than using a left-to-right sweep.
 #' - Wilkinson's method can produce small overlaps in adjacent bins. When `overlaps = "nudge"`
 #'   (the default), `layout_bin` removes these small overlaps by minimizing the squared error of
 #'   the distance of each bin's actual center from its desired center (weighted by the number of
 #'   dots in the bin), subject to the constraint that bins do not overlap. Because these overlaps
 #'   only occur when a bin has all points close to one neighboring bin but not the other, there is
-#'   always available space to nudge a bin into without cascading across the entire layout. As a
-#'   result, bin nudging never moves bins far but does improve clarity.
+#'   always available space to nudge a bin into without cascading across the entire layout. Thus bin
+#'   nudging improves clarity without moving bins far from their expected position.
 #' - `layout_bin` does not apply Wilkinson-style dotplot smoothing by default. Wilkinson suggested
 #'   smoothing as a way to reduce order effects of the binning, but `layout_bin` addresses this
 #'   through its second backward sweep. Dotplot smoothing should only be used after ensuring it
@@ -144,15 +144,15 @@ layout_bin = new_dotplot_layout_class(
       class_data.frame,
       setter = function(self, value) {
         self@dots = value
-        # examines data to determine an appropriate binning method based on its properties
-        # doing this up front allows us to avoid doing it repeatedly when finding binwidth via optimization
+        # Examine data to determine an appropriate binning method based on its properties. We do
+        # this up front to avoid doing it repeatedly when finding binwidth via optimization.
         diff_x = diff(value$x)
-        # if (isTRUE(all.equal(diff_x, rev(diff_x), check.attributes = FALSE))) {
-        #   # x is symmetric, use centered binning
-        #   attr(self, "binner") = wilkinson_bin_from_center
-        # } else {
+        if (is_approximately_symmetric(value$x) && is_approximately_center_peaked(value$x)) {
+          # x is symmetric, use centered binning
+          attr(self, "binner") = wilkinson_bin_from_center
+        } else {
           attr(self, "binner") = wilkinson_bin
-        # }
+        }
         self
       },
       validator = dotplot_layout@properties$dots$validator,

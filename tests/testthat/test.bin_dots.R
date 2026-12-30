@@ -97,6 +97,14 @@ test_that("bin sweeping fixes edge effects", {
       bin_midpoints = c(ref$bin_midpoints, ref$bin_midpoints + 20)
     )
   )
+
+  expect_equal(
+    automatic_bin(c(1:13, 30:42), 5),
+    list(
+      bins = c(rep(1L, 4), rep(2L, 5), rep(3L, 4), rep(4L, 4), rep(5L, 5), rep(6L, 4)),
+      bin_midpoints = c(2.5, 7, 11.5, 31.5, 36, 40.5)
+    )
+  )
 })
 
 test_that("binning works on empty data", {
@@ -302,15 +310,15 @@ test_that("dots spaced at the binwidth work", {
 })
 
 test_that("small bins work", {
-  expect_equal(wilkinson_bin(c(0, .Machine$double.eps*2), .Machine$double.eps)$bins, 1:2)
+  expect_equal(wilkinson_bin(c(0, sqrt(.Machine$double.eps)*2), sqrt(.Machine$double.eps))$bins, 1:2)
 })
 
 test_that("weave layout with side = both works", {
   ref = data.frame(
-    x = c(-1.5, 1.5, 2.5, 4.5, 5, 6, 7, 7.5, 8.5, 10.5, 11, 12, 13, 13.5, 14.5, 16.5, 17, 18, 19, 19.5, 20.5, 22.5, 23, 24, 25, 25.5, 26.5, 28.5, 31.5, 32.5),
-    y = c(-2.4, -8.4, 3.6, -2.4, 9.6, -14.4, 15.6, -8.4, 3.6, -2.4, 9.6, -14.4, 15.6, -8.4, 3.6, -2.4, 9.6, -14.4, 15.6, -8.4, 3.6, -2.4, 9.6, -14.4, 15.6, -8.4, 3.6, -2.4, -8.4, 3.6),
-    group = c(1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L),
-    bin = c(1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 6, 6, 6)
+    x = 1:30,
+    y = rep(c(-3, 9, -15, 15, -9, 3), times = 5),
+    group = rep(1L, 30),
+    bin = rep(1:5, each = 6)
   )
 
   expect_equal(bin_dots(x = 1:30, binwidth = 6, layout = "weave", side = "both"), ref, ignore_attr = "row.names")

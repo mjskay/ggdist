@@ -492,49 +492,6 @@ wilkinson_bin_to_right = function(x, binwidth) {
 #' @param binwidth bin width
 #' @param first_slack max amount of slack on the first bin
 #' @noRd
-wilkinson_sweep_back_old = function(x, b, binwidth, first_slack = Inf) {
-  n_bin = length(b$bin_left)
-  if (n_bin < 2) return(b)
-
-  # amount we want to move left is the extra space at the end of the last bin
-  move_left = binwidth - b$bin_right[[n_bin]] + b$bin_left[[n_bin]] - .Machine$double.eps
-  if (move_left <= 0) return(b)
-
-  # slack is the distance between bins
-  slack = b$bin_left[-1] - (b$bin_left[-n_bin] + binwidth)
-
-  # slack on first bin is at most half the move_left amount; this makes it so that
-  # in the worst case we are compromising between first and last bins being
-  # optimal
-  first_slack = min(first_slack, move_left/2)
-  slack = c(first_slack, slack)
-
-  # the sum of all slack is the max amount we can move bins left by
-  total_slack = sum(slack)
-  move_left = min(move_left, total_slack)
-
-  # move bins left, using up slack until we have achieved our desired
-  # total move_left amount
-  for (j in seq(n_bin, 1)) {
-    b$bin_left[[j]] = b$bin_left[[j]] - move_left
-    move_left = move_left - slack[[j]]
-    if (move_left < 0) break
-  }
-  min_changed_bin = max(j - 1, 1)
-  changed_bin_is = min_changed_bin:n_bin
-  changed_x_is = which(b$bin_left[[min_changed_bin]] <= x)
-
-  # re-bin xs in the changed region into new bins
-  x_changed = x[changed_x_is]
-  bins_changed = findInterval(x_changed, b$bin_left[changed_bin_is]) + min_changed_bin - 1
-  b$bins[changed_x_is] = bins_changed
-
-  # re-number bins to be consecutive in case some bins got removed completely
-  bin_runs = rle_bins(b$bins)
-  bin_runs = renumber_bins(bin_runs)
-  locate_bins(bin_runs, x)
-}
-
 wilkinson_sweep_back = function(x, b, binwidth, first_slack = Inf) {
   bins = wilkinson_sweep_back_(x, b$bins, b$bin_left, b$bin_right, binwidth, first_slack)
   # re-number bins to be consecutive in case some bins got removed completely
@@ -576,6 +533,30 @@ wilkinson_bin = function(x, binwidth, span = 0, right = TRUE, first_slack = Inf)
   }
 
   wilkinson_smooth(x, b, binwidth, span = span)
+}
+
+#' A quick and dirty ratio of the density of the center of a sorted sample to its tails.
+#' @param x sorted numeric vector
+#' @noRd
+center_to_tail_ratio = function(x) {
+  n = length(x)
+  lo = c(1, pmax(floor(n * c(0.25, 0.75)), 1))
+  hi = ceiling(n * c(0.25, 0.75, 1))
+  densities = (hi - lo) / (x[hi] - x[lo])
+  densities[2] / densities[c(1,3)]
+}
+#' A quick and dirty test for approximately uniform quantiles
+#' @param x sorted numeric vector
+#' @noRd
+is_approximately_center_peaked = function(x) {
+  isTRUE(all(center_to_tail_ratio(x) - 1 > sqrt(.Machine$double.eps)))
+}
+#' A quick and dirty test for approximate symmetry
+#' @param x sorted numeric vector
+#' @noRd
+is_approximately_symmetric = function(x) {
+  diff_x = diff(x)
+  isTRUE(all.equal(diff_x, rev(diff_x), check.attributes = FALSE))
 }
 
 #' Modified center-out Wilkinson-style binning
